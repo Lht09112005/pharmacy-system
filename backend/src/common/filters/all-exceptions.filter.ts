@@ -21,10 +21,17 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const exceptionResponse =
       exception instanceof HttpException ? exception.getResponse() : undefined;
     const message = this.getMessage(exceptionResponse, status);
+    const customCode =
+      exceptionResponse &&
+      typeof exceptionResponse === 'object' &&
+      'code' in exceptionResponse &&
+      typeof (exceptionResponse as { code?: unknown }).code === 'string'
+        ? (exceptionResponse as { code: string }).code
+        : undefined;
 
     response.status(status).json({
       error: {
-        code: this.getCode(status),
+        code: customCode ?? this.getCode(status),
         message,
         path: request.url,
         timestamp: new Date().toISOString(),
@@ -44,6 +51,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
     if (status === HttpStatus.SERVICE_UNAVAILABLE) return 'SERVICE_UNAVAILABLE';
     if (status === HttpStatus.NOT_FOUND) return 'NOT_FOUND';
     if (status === HttpStatus.BAD_REQUEST) return 'VALIDATION_ERROR';
+    if (status === HttpStatus.UNAUTHORIZED) return 'UNAUTHORIZED';
+    if (status === HttpStatus.FORBIDDEN) return 'FORBIDDEN';
+    if (status === HttpStatus.CONFLICT) return 'INVENTORY_CONFLICT';
     return status === HttpStatus.INTERNAL_SERVER_ERROR
       ? 'INTERNAL_ERROR'
       : `HTTP_${status}`;

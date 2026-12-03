@@ -1,16 +1,14 @@
 flowchart TD
-    A([Bắt đầu]) --> B[Kiểm tra hàng thực nhận]
-    B --> C[Chọn nhà cung cấp và lập phiếu]
-    C --> D[Nhập thuốc, lô, hạn, số lượng và giá]
-    D --> E{Dữ liệu hợp lệ?}
-    E -- Không --> D
-    E -- Có --> F{Xác nhận nhập?}
-    F -- Chưa --> G[Lưu thông tin lô dự kiến, chưa tạo tồn]
-    F -- Có --> H[Bắt đầu transaction Serializable và tìm hoặc tạo lô theo bộ ba]
-    H --> L[Gắn chi tiết với lô, hoàn tất phiếu và cộng tồn/version]
-    L --> I{Thành công?}
-    I -- Không --> J[Hoàn tác; retry toàn bộ có giới hạn nếu là xung đột]
-    I -- Có --> K[Hoàn tất]
-    G --> Z([Kết thúc])
-    J --> Z
-    K --> Z
+  Start(["Thủ kho / Quản lý lập Phiếu nhập kho"]) --> CheckCatalog{"Thuốc đã có trong danh mục?"}
+  CheckCatalog -- "Chưa có" --> CreateMed["Mở Modal Thêm thuốc vào Danh mục chuẩn\n(POST /medicines)"]
+  CreateMed --> FillDraft
+  CheckCatalog -- "Đã có & đang kinh doanh" --> FillDraft["Chọn NCC hoạt động, nhập Số lô, HSD, Số lượng, Đơn giá nhập"]
+
+  FillDraft --> ValidateDraft{"Kiểm tra điều kiện hợp lệ"}
+  ValidateDraft -- "HSD <= Hôm nay" --> RejectExp["Chặn lỗi 400: Không nhập lô đã hết hạn"]
+  ValidateDraft -- "Trùng Số lô nhưng lệch HSD lô cũ" --> RejectBatch["Chặn lỗi 409: BATCH_EXPIRY_MISMATCH"]
+  ValidateDraft -- "Hợp lệ (cảnh báo nếu HSD < 180 ngày hoặc Giá nhập >= Giá bán)" --> SaveDraft["Lưu phiếu nháp (status = NHAP)\nChưa tăng tồn kho"]
+
+  SaveDraft --> ActionChoice{"Thao tác tiếp theo"}
+  ActionChoice -- "Hủy phiếu" --> CancelReceipt["Chuyển trạng thái DA_HUY"]
+  ActionChoice -- "Xác nhận nhập kho" --> ConfirmTx["Transaction Serializable:\n1. Tạo mới hoặc cộng dồn MedicineBatch\n2. Tăng version lô + 1\n3. Cập nhật Medicine.costPrice\n4. Chuyển trạng thái HOAN_TAT"]

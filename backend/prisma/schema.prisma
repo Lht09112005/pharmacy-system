@@ -1,7 +1,5 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Get a free hosted Postgres database in seconds: `npx create-db`
+// Prisma schema for Pharmacy Management System
+// Maps TypeScript English models to Vietnamese physical PostgreSQL tables and columns
 
 generator client {
   provider = "prisma-client-js"
@@ -10,4 +8,290 @@ generator client {
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
+}
+
+// ==========================================
+// 1. NHAN VIEN & TAI KHOAN & VAI TRO (STAFF & AUTH)
+// ==========================================
+
+model Staff {
+  id                    Int             @id @default(autoincrement()) @map("ma_nv")
+  fullName              String          @map("ho_ten") @db.VarChar(100)
+  phone                 String?         @map("sdt") @db.VarChar(20)
+  isActive              Boolean         @default(true) @map("dang_lam_viec")
+
+  account               Account?
+  goodsReceipts         GoodsReceipt[]
+  reviewedPrescriptions Prescription[]
+  invoices              Invoice[]
+  createdStocktakes     Stocktake[]     @relation("StocktakeCreator")
+  approvedStocktakes    Stocktake[]     @relation("StocktakeApprover")
+
+  @@map("nhan_vien")
+}
+
+model Account {
+  id           Int           @id @default(autoincrement()) @map("ma_tk")
+  staffId      Int           @unique @map("ma_nv")
+  username     String        @unique @map("ten_dang_nhap") @db.VarChar(50)
+  passwordHash String        @map("mat_khau_hash") @db.VarChar(255)
+  isActive     Boolean       @default(true) @map("hoat_dong")
+
+  staff        Staff         @relation(fields: [staffId], references: [id])
+  accountRoles AccountRole[]
+
+  @@map("tai_khoan")
+}
+
+model Role {
+  id           Int           @id @default(autoincrement()) @map("ma_vai_tro")
+  name         String        @unique @map("ten_vai_tro") @db.VarChar(30)
+
+  accountRoles AccountRole[]
+
+  @@map("vai_tro")
+}
+
+model AccountRole {
+  accountId Int     @map("ma_tk")
+  roleId    Int     @map("ma_vai_tro")
+
+  account   Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  role      Role    @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([accountId, roleId])
+  @@map("tai_khoan_vai_tro")
+}
+
+// ==========================================
+// 2. THUOC & LO THUOC (MEDICINES & BATCHES)
+// ==========================================
+
+model Medicine {
+  id                   Int                @id @default(autoincrement()) @map("ma_thuoc")
+  name                 String             @map("ten_thuoc") @db.VarChar(200)
+  activeIngredient     String?            @map("hoat_chat") @db.VarChar(200)
+  dosage               String?            @map("ham_luong") @db.VarChar(100)
+  dosageForm           String?            @map("dang_bao_che") @db.VarChar(100)
+  unit                 String             @map("don_vi_tinh") @db.VarChar(50)
+  price                Decimal            @map("gia_ban") @db.Decimal(15, 0)
+  costPrice            Decimal?           @map("gia_von") @db.Decimal(15, 0)
+  manufacturer         String?            @map("hang_san_xuat") @db.VarChar(200)
+  packagingSpec        String?            @map("quy_cach_dong_goi") @db.VarChar(200)
+  imageUrl             String?            @map("anh_thuoc") @db.Text
+  defaultSupplierId    Int?               @map("ma_ncc_mac_dinh")
+  requiresPrescription Boolean            @map("can_don")
+  warningThreshold     Int                @default(10) @map("nguong_canh_bao")
+  isActive             Boolean            @default(true) @map("dang_kinh_doanh")
+
+  defaultSupplier      Supplier?          @relation("DefaultMedicineSupplier", fields: [defaultSupplierId], references: [id], onDelete: SetNull)
+  batches              MedicineBatch[]
+  receiptItems         GoodsReceiptItem[]
+  prescriptionItems    PrescriptionItem[]
+  invoiceItems         InvoiceItem[]
+
+  @@map("thuoc")
+}
+
+model MedicineBatch {
+  id            Int                @id @default(autoincrement()) @map("ma_lo")
+  medicineId    Int                @map("ma_thuoc")
+  batchNumber   String             @map("so_lo") @db.VarChar(100)
+  expiryDate    DateTime           @map("han_su_dung") @db.Date
+  stockQuantity Int                @default(0) @map("so_luong_ton")
+  version       BigInt             @default(0) @map("version")
+
+  medicine      Medicine           @relation(fields: [medicineId], references: [id])
+  receiptItems  GoodsReceiptItem[]
+  allocations   BatchAllocation[]
+  stocktakeItems StocktakeItem[]
+
+  @@unique([medicineId, batchNumber, expiryDate])
+  @@map("lo_thuoc")
+}
+
+// ==========================================
+// 3. NHA CUNG CAP & NHAP KHO (SUPPLIERS & GOODS RECEIPTS)
+// ==========================================
+
+model Supplier {
+  id               Int            @id @default(autoincrement()) @map("ma_ncc")
+  name             String         @map("ten_ncc") @db.VarChar(200)
+  phone            String?        @map("sdt") @db.VarChar(20)
+  address          String?        @map("dia_chi") @db.VarChar(255)
+  isActive         Boolean        @default(true) @map("hoat_dong")
+
+  goodsReceipts    GoodsReceipt[]
+  defaultMedicines Medicine[]     @relation("DefaultMedicineSupplier")
+
+  @@map("nha_cung_cap")
+}
+
+model GoodsReceipt {
+  id          Int                @id @default(autoincrement()) @map("ma_pn")
+  supplierId  Int                @map("ma_ncc")
+  staffId     Int                @map("ma_nv")
+  createdAt   DateTime           @default(now()) @map("tao_luc") @db.Timestamptz()
+  updatedAt   DateTime           @updatedAt @map("cap_nhat_luc") @db.Timestamptz()
+  completedAt DateTime?          @map("hoan_tat_luc") @db.Timestamptz()
+  totalAmount Decimal            @default(0) @map("tong_tien") @db.Decimal(15, 0)
+  status      String             @default("NHAP") @map("trang_thai") @db.VarChar(20)
+
+  supplier    Supplier           @relation(fields: [supplierId], references: [id])
+  staff       Staff              @relation(fields: [staffId], references: [id])
+  items       GoodsReceiptItem[]
+
+  @@map("phieu_nhap")
+}
+
+model GoodsReceiptItem {
+  id                  Int            @id @default(autoincrement()) @map("ma_ct_nhap")
+  receiptId           Int            @map("ma_pn")
+  medicineId          Int            @map("ma_thuoc")
+  expectedBatchNumber String         @map("so_lo_du_kien") @db.VarChar(100)
+  expectedExpiryDate  DateTime       @map("han_su_dung_du_kien") @db.Date
+  batchId             Int?           @map("ma_lo")
+  quantity            Int            @map("so_luong")
+  unitPrice           Decimal        @map("don_gia_nhap") @db.Decimal(15, 0)
+
+  receipt             GoodsReceipt   @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+  medicine            Medicine       @relation(fields: [medicineId], references: [id])
+  batch               MedicineBatch? @relation(fields: [batchId], references: [id])
+
+  @@map("ct_phieu_nhap")
+}
+
+// ==========================================
+// 4. KHACH HANG & DON THUOC (CUSTOMERS & PRESCRIPTIONS)
+// ==========================================
+
+model Customer {
+  id       Int       @id @default(autoincrement()) @map("ma_kh")
+  fullName String    @map("ho_ten") @db.VarChar(100)
+  phone    String?   @map("sdt") @db.VarChar(20)
+
+  invoices Invoice[]
+
+  @@map("khach_hang")
+}
+
+model Prescription {
+  id                Int                @id @default(autoincrement()) @map("ma_don")
+  prescriptionDate  DateTime           @map("ngay_ke") @db.Date
+  prescriberName    String             @map("nguoi_ke") @db.VarChar(150)
+  patientName       String             @map("nguoi_benh") @db.VarChar(255)
+  buyerName         String?            @map("nguoi_mua") @db.VarChar(255)
+  imageUrl          String?            @map("anh_don") @db.VarChar(500)
+  reviewedByStaffId Int?               @map("ma_nv_kiem_tra")
+  reviewedAt        DateTime?          @map("luc_kiem_tra") @db.Timestamptz()
+
+  reviewedByStaff   Staff?             @relation(fields: [reviewedByStaffId], references: [id])
+  items             PrescriptionItem[]
+  invoices          Invoice[]
+
+  @@map("don_thuoc")
+}
+
+model PrescriptionItem {
+  id                 Int          @id @default(autoincrement()) @map("ma_ct_don")
+  prescriptionId     Int          @map("ma_don")
+  medicineId         Int?         @map("ma_thuoc")
+  medicineNameOnRx   String       @map("ten_thuoc_tren_don") @db.VarChar(200)
+  dosageOnRx         String?      @map("ham_luong_tren_don") @db.VarChar(100)
+  unitOnRx           String       @map("don_vi_tren_don") @db.VarChar(50)
+  prescribedQuantity Int          @map("so_luong_ke")
+  instruction        String?      @map("huong_dan") @db.VarChar(255)
+
+  prescription       Prescription @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
+  medicine           Medicine?    @relation(fields: [medicineId], references: [id])
+
+  @@map("ct_don_thuoc")
+}
+
+// ==========================================
+// 5. HOA DON & BAN HANG (INVOICES & SALES)
+// ==========================================
+
+model Invoice {
+  id               Int           @id @default(autoincrement()) @map("ma_hd")
+  staffId          Int           @map("ma_nv")
+  customerId       Int?          @map("ma_kh")
+  prescriptionId   Int?          @map("ma_don")
+  createdAt        DateTime      @default(now()) @map("tao_luc") @db.Timestamptz()
+  updatedAt        DateTime      @updatedAt @map("cap_nhat_luc") @db.Timestamptz()
+  completedAt      DateTime?     @map("hoan_tat_luc") @db.Timestamptz()
+  consultationNote String?       @map("ghi_chu_tu_van") @db.Text
+  totalAmount      Decimal       @default(0) @map("tong_tien") @db.Decimal(15, 0)
+  status           String        @default("NHAP") @map("trang_thai") @db.VarChar(20)
+
+  staff            Staff         @relation(fields: [staffId], references: [id])
+  customer         Customer?     @relation(fields: [customerId], references: [id])
+  prescription     Prescription? @relation(fields: [prescriptionId], references: [id])
+  items            InvoiceItem[]
+
+  @@map("hoa_don")
+}
+
+model InvoiceItem {
+  id          Int               @id @default(autoincrement()) @map("ma_ct_ban")
+  invoiceId   Int               @map("ma_hd")
+  medicineId  Int               @map("ma_thuoc")
+  quantity    Int               @map("so_luong")
+  unitPrice   Decimal           @map("don_gia_ban") @db.Decimal(15, 0)
+
+  invoice     Invoice           @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  medicine    Medicine          @relation(fields: [medicineId], references: [id])
+  allocations BatchAllocation[]
+
+  @@map("ct_hoa_don")
+}
+
+model BatchAllocation {
+  id            Int           @id @default(autoincrement()) @map("ma_ct_xuat")
+  invoiceItemId Int           @map("ma_ct_ban")
+  batchId       Int           @map("ma_lo")
+  quantity      Int           @map("so_luong_xuat")
+
+  invoiceItem   InvoiceItem   @relation(fields: [invoiceItemId], references: [id], onDelete: Cascade)
+  batch         MedicineBatch @relation(fields: [batchId], references: [id])
+
+  @@unique([invoiceItemId, batchId])
+  @@map("ct_xuat_lo")
+}
+
+// ==========================================
+// 6. KIEM KE (STOCKTAKES)
+// ==========================================
+
+model Stocktake {
+  id          Int             @id @default(autoincrement()) @map("ma_kk")
+  createdById Int             @map("ma_nguoi_lap")
+  approvedById Int?           @map("ma_nguoi_duyet")
+  createdAt   DateTime        @default(now()) @map("tao_luc") @db.Timestamptz()
+  updatedAt   DateTime        @updatedAt @map("cap_nhat_luc") @db.Timestamptz()
+  completedAt DateTime?       @map("hoan_tat_luc") @db.Timestamptz()
+  status      String          @default("NHAP") @map("trang_thai") @db.VarChar(30)
+
+  creator     Staff           @relation("StocktakeCreator", fields: [createdById], references: [id])
+  approver    Staff?          @relation("StocktakeApprover", fields: [approvedById], references: [id])
+  items       StocktakeItem[]
+
+  @@map("phieu_kiem_ke")
+}
+
+model StocktakeItem {
+  id              Int           @id @default(autoincrement()) @map("ma_ct_kk")
+  stocktakeId     Int           @map("ma_kk")
+  batchId         Int           @map("ma_lo")
+  systemQuantity  Int           @map("so_luong_he_thong")
+  recordedVersion BigInt        @map("version_ghi_nhan")
+  recordedAt      DateTime      @default(now()) @map("ghi_nhan_luc") @db.Timestamptz()
+  actualQuantity  Int           @map("so_luong_thuc_te")
+  reason          String?       @map("ly_do") @db.VarChar(255)
+
+  stocktake       Stocktake     @relation(fields: [stocktakeId], references: [id], onDelete: Cascade)
+  batch           MedicineBatch @relation(fields: [batchId], references: [id])
+
+  @@unique([stocktakeId, batchId])
+  @@map("ct_kiem_ke")
 }

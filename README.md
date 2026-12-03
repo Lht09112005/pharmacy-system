@@ -1,98 +1,54 @@
-# Hệ thống quản lý nhà thuốc
+# Hệ thống Quản lý Nhà thuốc Chuẩn GPP (Pharmacy Management System)
 
-Đồ án môn Phân tích thiết kế hệ thống thông tin — nhóm 3 thành viên.
+Ứng dụng web quản lý vận hành toàn diện cho **một nhà thuốc bán lẻ đạt chuẩn Thực hành tốt cơ sở bán lẻ thuốc (GPP)**, xây dựng trên nền tảng **Next.js 16**, **NestJS 11**, **TypeScript**, **Prisma ORM** và **PostgreSQL**.
 
-**Trạng thái:** Đã có bộ khung frontend/backend và cấu hình PostgreSQL. Chưa triển khai đăng nhập, phân quyền, schema/migration nghiệp vụ, nhập kho, bán hàng hoặc kiểm kê.
+---
 
-## Công nghệ và phiên bản
+## Điểm nổi bật về Nghiệp vụ & Kỹ thuật
 
-| Thành phần | Phiên bản/cấu hình |
-|---|---|
-| Frontend | Next.js 16.3.7, React 19.2.8, TypeScript 5.9.3 |
-| Backend | NestJS 12.1.1, TypeScript 6.0.3 |
-| CSDL | PostgreSQL, Docker image `postgres:17-alpine` |
-| ORM | Prisma 6.12.0 |
-| Package manager | npm 11.9.0, có `package-lock.json` cho từng ứng dụng |
-| Node.js | Khuyến nghị `^22.22.3` hoặc `>=24.15.0` |
+- **Xác thực thực tế & Phân quyền đa vai trò (RBAC):** Bảo vệ phiên đăng nhập bằng JWT (`HttpOnly` cookie + `Bearer`), kiểm tra trạng thái tài khoản trên từng request API, hỗ trợ nhân sự kiêm nhiệm đa vai trò (`QUAN_LY` + `BAN_THUOC`) và cơ chế chống tự khóa / bảo vệ Quản lý cuối cùng.
+- **Kê liều trực tiếp tại quầy & Tách rõ Nhân viên bán vs. Dược sĩ kê đơn:**
+  - Khách mua lẻ không kê liều (`Mua lẻ`) thanh toán trực tiếp nhanh gọn (`prescriptionId = null`, không gắn dược sĩ kê đơn).
+  - Khách mua thuốc theo liều / thuốc kê đơn (`Rx`) được **Dược sĩ tại quầy trực tiếp kê liều** ngay trên POS (`prescribingPharmacistId`), hóa đơn ghi nhận rõ đồng thời **Nhân viên bán hàng** (`staff`) và **Dược sĩ kê đơn** (`prescribingPharmacist`) mà không qua bước chọn đơn bác sĩ thẩm định rời rạc.
+- **Quản lý Lô, Hạn dùng & Xuất kho tự động FEFO:**
+  - Chặn nhập lô thuốc đã hết hạn, kiểm soát định danh lô `(medicineId, batchNumber)` chống lệch hạn dùng (`BATCH_EXPIRY_MISMATCH`), cảnh báo cận hạn và cảnh báo giá nhập vượt giá bán.
+  - Tự động khóa các lô hết hạn trên POS và phân bổ lô xuất theo nguyên tắc **FEFO** (*First Expired, First Out*).
+- **Kiểm kê kho an toàn đồng thời & Xuất hủy lô hết hạn:** Đối chiếu phiên bản lô (`Optimistic Locking` với `recordedVersion`) bên trong giao dịch `Serializable`, tích hợp thao tác 1 chạm xuất hủy lô hết hạn theo quy trình GPP.
+- **Báo cáo Tài chính & Kế toán kho đầy đủ:** Thống kê Doanh thu, **Giá vốn hàng bán thực tế theo lô xuất (COGS)**, **Lợi nhuận gộp**, Top thuốc bán chạy và bảng cân đối **Tồn đầu kỳ + Nhập - Xuất + Điều chỉnh kiểm kê = Tồn cuối kỳ**.
 
-Máy khởi tạo đang có Node.js 24.14.0. Build và kiểm thử đã chạy được, nhưng Nest CLI báo cảnh báo engine; nên nâng lên 24.15.0 trở lên hoặc dùng nhánh Node 22 phù hợp trước khi cả nhóm cài lại dependency.
+---
 
-Repository có `.nvmrc` dùng Node.js 22.22.3 và GitHub Actions kiểm tra Prisma, typecheck, lint, test và build cho cả backend/frontend trên Pull Request vào `main` hoặc `develop`.
+## Khởi chạy nhanh
 
-## Cài đặt nhanh
-
-Từ thư mục chứa file này:
-
+### 1. Backend API (`http://localhost:3001/api/v1`)
 ```powershell
-Copy-Item .env.example .env
-Copy-Item backend/.env.example backend/.env
-Copy-Item frontend/.env.example frontend/.env.local
-
-docker compose up -d postgres
-docker compose ps
-docker compose exec -T postgres pg_isready -U pharmacy -d pharmacy
-
-Set-Location backend
+cd backend
 npm install
-npm run prisma:generate
+npx prisma migrate deploy
+npx prisma generate
+npx prisma db seed
 npm run start:dev
 ```
 
-Mở terminal khác:
-
+### 2. Frontend Web (`http://localhost:3002`)
 ```powershell
-Set-Location frontend
+cd frontend
 npm install
 npm run dev
 ```
 
-- Frontend: <http://localhost:3000>
-- Backend liveness: <http://localhost:3001/api/v1/health>
-- Backend readiness/CSDL: <http://localhost:3001/api/v1/health/ready>
+### Tài khoản mẫu (Mật khẩu chung: `Password@123`)
+- **Chủ nhà thuốc / Quản lý kiêm Bán thuốc:** `quanly` (`QUAN_LY`, `BAN_THUOC`)
+- **Nhân viên Thủ kho:** `thukho` (`QUAN_LY_KHO`)
+- **Dược sĩ Bán hàng:** `banthuoc` (`BAN_THUOC`)
 
-Nếu cổng 5432 đã được PostgreSQL khác sử dụng, đổi `POSTGRES_PORT` ở `.env` gốc và cập nhật cổng tương ứng trong `backend/.env`. Không chạy `docker compose down -v` vì lệnh đó xóa volume dữ liệu.
+---
 
-Nếu cổng 3000 đang được ứng dụng khác sử dụng, đặt `FRONTEND_ORIGIN=http://localhost:3002` trong `backend/.env` rồi chạy frontend bằng `npm run dev -- --port 3002`. Không dừng tiến trình khác chỉ để lấy cổng nếu chưa xác định đó là tiến trình của dự án.
+## Tài liệu Hệ thống (`docs/`)
 
-## Lệnh kiểm tra
-
-```powershell
-Set-Location backend
-npm run prisma:validate
-npm run typecheck
-npm run lint
-npm test
-npm run test:e2e
-npm run build
-
-Set-Location ../frontend
-npm run typecheck
-npm run lint
-npm run build
-```
-
-## Cấu trúc
-
-- `frontend/`: App Router, layout/menu, API client, health status và các trang khung “Đang phát triển”.
-- `backend/`: cấu hình môi trường, validation/error filter, Prisma dùng chung, health API và các NestJS module rỗng theo nghiệp vụ.
-- `backend/prisma/schema.prisma`: chỉ cấu hình PostgreSQL/Prisma; chưa có model hoặc migration nghiệp vụ.
-- `compose.yaml`: PostgreSQL cục bộ với volume do Compose quản lý, tách theo tên project.
-- `docs/`: đặc tả và quyết định của nhóm.
-
-Đọc [AGENTS.md](AGENTS.md), [tổng quan](docs/01-project-overview.md), [quy tắc nghiệp vụ](docs/02-business-rules.md) và [nhật ký quyết định](docs/08-decisions.md) trước khi sửa. Không đưa `.env`, mật khẩu thật hoặc dữ liệu người bệnh thật lên Git.
-
-## Tài liệu
-
-| File | Nội dung |
-|---|---|
-| [01-project-overview](docs/01-project-overview.md) | Phạm vi, actor, công nghệ |
-| [02-business-rules](docs/02-business-rules.md) | Quy trình, trạng thái, ràng buộc |
-| [03-database-design](docs/03-database-design.md) | Thiết kế logic CSDL |
-| [04-api-contract](docs/04-api-contract.md) | Đề xuất API cần review trước code |
-| [05-task-plan](docs/05-task-plan.md) | Task và nhánh cho 3 người |
-| [06-development-guide](docs/06-development-guide.md) | Cài đặt, chạy và kiểm tra |
-| [07-git-workflow](docs/07-git-workflow.md) | Nhánh và Pull Request |
-| [08-decisions](docs/08-decisions.md) | Đã chốt, đề xuất, còn mở |
-| [09-prompts](docs/09-prompts.md) | Prompt dùng với AI |
-| [10-review-summary](docs/10-review-summary.md) | Tổng hợp rà soát trước khởi tạo |
-| [diagrams](docs/diagrams/README.md) | Mã nguồn sơ đồ Mermaid |
+1. [01. Tổng quan Hệ thống & Ma trận Phân quyền](./docs/01-system-overview.md)
+2. [02. Quy trình Nghiệp vụ & Quy tắc Kiểm soát GPP](./docs/02-business-workflows-and-rules.md)
+3. [03. Đặc tả Cơ sở dữ liệu 3NF (PostgreSQL & Prisma)](./docs/03-database-specification.md)
+4. [04. Tài liệu Tham chiếu REST API (`/api/v1`)](./docs/04-api-reference.md)
+5. [05. Hướng dẫn Cài đặt, Khởi chạy & Kiểm thử E2E](./docs/05-setup-and-testing-guide.md)
+6. [Sơ đồ Hệ thống & Luồng Nghiệp vụ (`docs/diagrams/`)](./docs/diagrams/README.md)

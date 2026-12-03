@@ -1,0 +1,17 @@
+<svg width="64" height="64" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="md-bg" x1="4" y1="4" x2="44" y2="44" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1D4ED8" />
+      <stop offset="52%" stop-color="#2563EB" />
+      <stop offset="100%" stop-color="#0D9488" />
+    </linearGradient>
+    <linearGradient id="md-leaf" x1="22" y1="12" x2="38" y2="34" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6EE7B7" />
+      <stop offset="100%" stop-color="#2DD4BF" />
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="44" height="44" rx="13" fill="url(#md-bg)" />
+  <path d="M20.5 11.5C20.5 10.6716 21.1716 10 22 10H26C26.8284 10 27.5 10.6716 27.5 11.5V20.5H36.5C37.3284 20.5 38 21.1716 38 22V26C38 26.8284 37.3284 27.5 36.5 27.5H27.5V36.5C27.5 37.3284 26.8284 38 26 38H22C21.1716 38 20.5 37.3284 20.5 36.5V27.5H11.5C10.6716 27.5 10 26.8284 10 26V22C10 21.1716 10.6716 20.5 11.5 20.5H20.5V11.5Z" fill="#FFFFFF" />
+  <path d="M35.5 12.5C29.5 12.5 24.5 17.2 24.5 23.5C30.8 23.5 35.5 18.5 35.5 12.5Z" fill="url(#md-leaf)" />
+  <circle cx="24" cy="24" r="2.6" fill="#1D4ED8" />
+</svg>

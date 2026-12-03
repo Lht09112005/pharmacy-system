@@ -1,0 +1,18 @@
+flowchart TD
+  Start(["Thủ kho lập Phiếu kiểm kê theo lô"]) --> PresetChoice{"Chọn chế độ nạp lô"}
+  PresetChoice -- "Kiểm kê định kỳ" --> Snapshot["Ghi nhận snapshot từng lô:\nsystemQuantity & recordedVersion"]
+  PresetChoice -- "Xuất hủy nhanh lô hết hạn" --> DisposePreset["Tự động lọc lô isExpired & stock > 0\nGán actualQuantity = 0 & lý do Xuất hủy GPP"]
+  DisposePreset --> Snapshot
+
+  Snapshot --> SubmitCheck{"Mọi dòng lệch đều có lý do?"}
+  SubmitCheck -- "Thiếu lý do" --> RequireReason["Yêu cầu nhập giải trình chênh lệch"]
+  RequireReason --> SubmitCheck
+  SubmitCheck -- "Đầy đủ" --> Pending["Gửi duyệt (status = CHO_DUYET)"]
+
+  Pending --> ManagerReview{"Quản lý xét duyệt"}
+  ManagerReview -- "Yêu cầu đếm lại" --> Recheck["Chuyển KIEM_TRA_LAI\n(Cho phép sửa số đếm & refreshSnapshot)"]
+  Recheck --> Pending
+
+  ManagerReview -- "Phê duyệt (Serializable Tx)" --> VersionCheck{"batch.version === item.recordedVersion?"}
+  VersionCheck -- "Lệch version (có bán/nhập xen kẽ)" --> Conflict409["Chặn 409 Conflict:\nYêu cầu làm mới snapshot & đếm lại"]
+  VersionCheck -- "Khớp 100% version" --> Approve["Cập nhật stockQuantity = actualQuantity,\ntăng version + 1, chốt DA_DUYET"]

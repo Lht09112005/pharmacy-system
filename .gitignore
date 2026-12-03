@@ -23,3 +23,6 @@ playwright-report/
 test-results/
 .idea/
 .vscode/
+.pending-medicine-approvals.json
+.realtime-events-cache.json
+.medicine-expiry-policies.json

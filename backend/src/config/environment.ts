@@ -21,11 +21,16 @@ export function validateEnvironment(config: Environment) {
     throw new Error('APP_TIMEZONE phải là Asia/Ho_Chi_Minh theo D16.');
   }
 
+  const jwtSecret = String(config.JWT_SECRET ?? 'dev_jwt_secret_pharmacy_system_2026');
+  const jwtExpiresIn = String(config.JWT_EXPIRES_IN ?? '1d');
+
   return {
     ...config,
     PORT: port,
     DATABASE_URL: requireString(config, 'DATABASE_URL'),
     FRONTEND_ORIGIN: requireString(config, 'FRONTEND_ORIGIN'),
     APP_TIMEZONE: timezone,
+    JWT_SECRET: jwtSecret,
+    JWT_EXPIRES_IN: jwtExpiresIn,
   };
 }

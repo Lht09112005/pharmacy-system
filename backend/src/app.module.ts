@@ -15,6 +15,7 @@ import { CustomersModule } from './modules/customers/customers.module.js';
 import { PrescriptionsModule } from './modules/prescriptions/prescriptions.module.js';
 import { SalesModule } from './modules/sales/sales.module.js';
 import { ReportsModule } from './modules/reports/reports.module.js';
+import { RealtimeModule } from './modules/realtime/realtime.module.js';
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { ReportsModule } from './modules/reports/reports.module.js';
       validate: validateEnvironment,
     }),
     PrismaModule,
+    RealtimeModule,
     HealthModule,
     AuthModule,
     UsersModule,

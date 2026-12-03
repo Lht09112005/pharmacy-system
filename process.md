@@ -1,6 +1,6 @@
 # Nhật ký tổng quan và bàn giao dự án
 
-> Cập nhật gần nhất: 01/10/2026  
+> Cập nhật gần nhất: 11/10/2026  
 > Mục đích: giúp phiên làm việc mới nắm nhanh bối cảnh và trạng thái dự án mà không phải đọc lại toàn bộ repository.  
 > Đây là bản tóm tắt vận hành, không thay thế đặc tả gốc. Khi sửa một phần cụ thể, vẫn đọc `AGENTS.md`, `docs/08-decisions.md` và tài liệu liên quan trực tiếp đến phần đó.
 
@@ -10,9 +10,8 @@
 - Công nghệ đã chốt: Next.js, NestJS, TypeScript, PostgreSQL và Prisma.
 - Repository chính là thư mục chứa file này, gồm `frontend/`, `backend/` và `docs/`; không có Git repository lồng.
 - Package manager: npm; frontend và backend có `package-lock.json` riêng.
-- Bộ khung đã tạo và đã kiểm tra end-to-end với PostgreSQL thật.
-- Chưa có schema/migration nghiệp vụ, đăng nhập, phân quyền hoặc chức năng nhập kho, bán hàng, kiểm kê và báo cáo.
-- API nghiệp vụ trong `docs/04-api-contract.md` vẫn là **đề xuất**, không được coi là API đã chốt hoặc đã triển khai.
+- Đã hoàn thành schema Prisma đầy đủ (17 models), sinh migration ban đầu (`20261011000000_init_schema/migration.sql`), seed dữ liệu mẫu (`seed.ts`), và module `auth` (đăng nhập JWT HttpOnly cookie / Bearer token, guards, RBAC roles, decorator).
+- Bổ sung helper transaction cô lập `runInSerializableTx` có retry xung đột tự động trong `PrismaService` phục vụ cho Kho và Bán hàng.
 - Không tự tạo commit, push hoặc merge nếu người dùng chưa yêu cầu rõ.
 
 ## 2. Phạm vi nghiệp vụ

@@ -1,0 +1,13 @@
+flowchart TD
+  Start(["Thêm thuốc vào giỏ POS (/sales)"]) --> CheckMode{"Giỏ hàng có dòng Tính theo liều\nhoặc thuốc kê đơn (Rx)?"}
+
+  CheckMode -- "Không (Khách mua lẻ)" --> RetailFlow["prescriptionId = null\nprescribingPharmacist = null\nNhập ghi chú lời dặn (nếu có)"]
+  CheckMode -- "Có (Kê đơn / cắt liều tại quầy)" --> PharmacistFlow["Chọn Dược sĩ kê đơn tại quầy\n(Mặc định: Dược sĩ đang trực quầy)\nTự động ghi nhận liều dùng vào đơn nội bộ"]
+
+  RetailFlow --> ReadyMode{"Lưu nháp hay Thu tiền ngay?"}
+  PharmacistFlow --> ReadyMode
+
+  ReadyMode -- "Lưu đơn nháp" --> DraftInv["Lưu Invoice (status = NHAP)\nGhi nhận Nhân viên bán & Dược sĩ kê đơn\nChưa trừ tồn kho; mở lại từ /invoices"]
+  ReadyMode -- "Thanh toán" --> PaymentModal["Mở Modal Xác nhận Thu tiền\n(Nhân viên bán, Dược sĩ kê đơn, Tiền khách đưa, Tiền thừa)"]
+
+  PaymentModal --> ConfirmSale["Transaction Serializable (POST /sales/:id/confirm):\n1. Lọc lô còn hạn (expiryDate > hôm nay, stock > 0)\n2. Sắp xếp FEFO (expiryDate ASC, id ASC)\n3. Tách xuất BatchAllocation, trừ tồn & tăng version lô\n4. Chốt trạng thái HOAN_TAT"]

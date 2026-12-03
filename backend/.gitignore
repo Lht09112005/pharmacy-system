@@ -8,3 +8,6 @@ dist/
 coverage/
 *.log
 *.tsbuildinfo
+.pending-medicine-approvals.json
+.realtime-events-cache.json
+.medicine-expiry-policies.json
