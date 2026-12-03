@@ -26,3 +26,17 @@ test-results/
 .pending-medicine-approvals.json
 .realtime-events-cache.json
 .medicine-expiry-policies.json
+
+# Local reports, textbooks, diagrams, internal docs & AI helper files (keep local only)
+*.docx
+*.pdf
+Hinh_*.png
+docs/
+DESIGN.md
+process.md
+AGENTS.md
+frontend/.gemini/
+frontend/AGENTS.md
+frontend/CLAUDE.md
+frontend/DESIGN.md
+frontend/PRODUCT.md
