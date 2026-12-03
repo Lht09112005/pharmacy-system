@@ -1,104 +1,104 @@
-# Pharmacy System
+# Pharmacy System – Hệ thống quản lý nhà thuốc
 
-A web application for the day-to-day operation of a single retail pharmacy. It provides a Vietnamese-language interface for managers, warehouse staff, and sales staff, backed by a NestJS API and PostgreSQL.
+Ứng dụng web hỗ trợ vận hành một nhà thuốc bán lẻ, với giao diện tiếng Việt dành cho Quản lý, Thủ kho và Nhân viên bán thuốc. Hệ thống sử dụng Next.js cho giao diện, NestJS cho API và PostgreSQL để lưu trữ dữ liệu.
 
-The project includes medicine and supplier records, goods receipts, batch inventory, point-of-sale transactions, stocktakes, notifications, and reporting. Its workflows include pharmacy-specific controls such as expiry checks and first-expiring, first-out (FEFO) stock allocation. These features do not constitute regulatory certification or a claim of production readiness.
+Dự án bao gồm quản lý thuốc, nhà cung cấp, phiếu nhập, tồn kho theo lô, bán hàng tại quầy, kiểm kê, thông báo và báo cáo. Các nghiệp vụ có kiểm tra hạn dùng và xuất kho theo nguyên tắc FEFO (ưu tiên lô hết hạn trước). Việc có các chức năng này không đồng nghĩa hệ thống đã được chứng nhận tuân thủ quy định hoặc sẵn sàng triển khai thực tế.
 
-## Contents
+## Mục lục
 
-- [Features and scope](#features-and-scope)
-- [Technology and architecture](#technology-and-architecture)
-- [Repository structure](#repository-structure)
-- [Prerequisites](#prerequisites)
-- [Installation](#installation)
-- [Environment configuration](#environment-configuration)
-- [Database setup](#database-setup)
-- [Running locally](#running-locally)
-- [Roles and workflows](#roles-and-workflows)
-- [Available scripts](#available-scripts)
-- [Testing and quality checks](#testing-and-quality-checks)
-- [Production builds and deployment](#production-builds-and-deployment)
-- [Troubleshooting](#troubleshooting)
-- [Current limitations](#current-limitations)
-- [Contributing](#contributing)
-- [License](#license)
+- [Chức năng và phạm vi](#chức-năng-và-phạm-vi)
+- [Công nghệ và kiến trúc](#công-nghệ-và-kiến-trúc)
+- [Cấu trúc thư mục](#cấu-trúc-thư-mục)
+- [Yêu cầu môi trường](#yêu-cầu-môi-trường)
+- [Cài đặt](#cài-đặt)
+- [Cấu hình môi trường](#cấu-hình-môi-trường)
+- [Thiết lập cơ sở dữ liệu](#thiết-lập-cơ-sở-dữ-liệu)
+- [Chạy trên máy phát triển](#chạy-trên-máy-phát-triển)
+- [Vai trò và luồng nghiệp vụ](#vai-trò-và-luồng-nghiệp-vụ)
+- [Các lệnh có sẵn](#các-lệnh-có-sẵn)
+- [Kiểm thử và kiểm tra chất lượng](#kiểm-thử-và-kiểm-tra-chất-lượng)
+- [Build và triển khai](#build-và-triển-khai)
+- [Xử lý sự cố](#xử-lý-sự-cố)
+- [Giới hạn hiện tại](#giới-hạn-hiện-tại)
+- [Đóng góp](#đóng-góp)
+- [Giấy phép](#giấy-phép)
 
-## Features and scope
+## Chức năng và phạm vi
 
-- **Authentication and authorization:** JWT authentication, HTTP-only cookies and bearer tokens, multiple roles per account, and server-side account and staff activity checks.
-- **Catalogs:** medicines, suppliers, customers, staff, packaging information, base units, and purchase/sales unit conversions.
-- **Goods receipts:** draft creation, creator-only editing, manager confirmation, cancellation, and batch/expiry validation before stock is received.
-- **Inventory:** batch quantities, expiry and low-stock alerts, and FEFO allocation for sales.
-- **Point of sale:** draft and held transactions, payment confirmation, invoices, and staff attribution for sales and dispensing instructions.
-- **Stocktakes:** batch counting, submission for review, manager approval or recheck, and stock-version checks when inventory changes during review.
-- **Notifications:** recipient-filtered pending tasks and results, Server-Sent Events (SSE), and read state separated by account.
-- **Reports:** sales, cost of goods sold, gross profit, and inventory movements.
+- **Xác thực và phân quyền:** xác thực JWT, cookie HTTP-only và bearer token; hỗ trợ nhiều vai trò trên một tài khoản; kiểm tra trạng thái hoạt động của tài khoản và nhân viên ở server.
+- **Danh mục:** quản lý thuốc, nhà cung cấp, khách hàng, nhân viên, quy cách đóng gói, đơn vị cơ sở và quy đổi đơn vị nhập/bán.
+- **Nhập kho:** lập phiếu nháp, giới hạn chỉnh sửa cho người lập, Quản lý xác nhận, hủy phiếu và kiểm tra lô/hạn dùng trước khi cộng tồn.
+- **Tồn kho:** theo dõi số lượng theo lô, cảnh báo hết hạn/cận hạn/tồn thấp và phân bổ lô xuất theo FEFO.
+- **Bán hàng tại quầy:** lập và tạm giữ đơn, xác nhận thanh toán, hóa đơn, ghi nhận nhân viên bán và người phụ trách hướng dẫn sử dụng thuốc.
+- **Kiểm kê:** ghi số lượng thực tế, gửi duyệt, phê duyệt hoặc yêu cầu kiểm tra lại; đối chiếu phiên bản lô khi tồn kho thay đổi trong thời gian chờ duyệt.
+- **Thông báo:** lọc công việc và kết quả theo người nhận, cập nhật qua Server-Sent Events (SSE), lưu trạng thái đã đọc riêng theo tài khoản.
+- **Báo cáo:** doanh thu, giá vốn hàng bán, lợi nhuận gộp và biến động xuất nhập tồn.
 
-The scope is one pharmacy. Multi-branch operations, accounts receivable/payable, and completed-transaction returns are outside the current scope. The application is not an automated prescribing or clinical decision system.
+Phạm vi hiện tại là **một nhà thuốc**. Dự án không bao gồm nhiều chi nhánh, công nợ phải thu/phải trả hoặc hoàn trả giao dịch đã hoàn tất. Ứng dụng không phải hệ thống tự động kê đơn hay đưa ra quyết định lâm sàng.
 
-## Technology and architecture
+## Công nghệ và kiến trúc
 
-| Layer | Main technologies |
+| Thành phần | Công nghệ chính |
 | --- | --- |
 | Frontend | Next.js 16 App Router, React 19, TypeScript, Tailwind CSS 3 |
 | Backend | NestJS 12, TypeScript, Passport JWT |
-| Persistence | PostgreSQL, Prisma ORM 6, versioned SQL migrations |
-| Quality tooling | Vitest, Supertest, TypeScript, ESLint, Oxlint, GitHub Actions |
+| Lưu trữ | PostgreSQL, Prisma ORM 6, migrations SQL được quản lý phiên bản |
+| Kiểm tra chất lượng | Vitest, Supertest, TypeScript, ESLint, Oxlint, GitHub Actions |
 
 ```text
-Browser / Next.js frontend
-        | REST requests and authenticated SSE
+Trình duyệt / Frontend Next.js
+        | Yêu cầu REST và kết nối SSE có xác thực
         v
-NestJS API (/api/v1)
-        | Prisma queries and transactions
+API NestJS (/api/v1)
+        | Truy vấn và giao dịch qua Prisma
         v
 PostgreSQL
 ```
 
-The backend enforces permissions and business rules; frontend visibility is not the security boundary. Receipt confirmation, sale confirmation, and stocktake approval use serializable database transactions with bounded retries. Some approval and notification state also uses local files; see [Current limitations](#current-limitations).
+Backend chịu trách nhiệm kiểm tra quyền và quy tắc nghiệp vụ; việc ẩn/hiện nút trên frontend không thay thế kiểm soát quyền ở server. Xác nhận nhập kho, xác nhận bán hàng và duyệt kiểm kê sử dụng transaction `Serializable`, có giới hạn số lần thử lại khi xung đột. Một phần trạng thái phê duyệt và thông báo còn được lưu bằng file cục bộ; xem [Giới hạn hiện tại](#giới-hạn-hiện-tại).
 
-## Repository structure
+## Cấu trúc thư mục
 
 ```text
 .
-??? .github/
-?   ??? pull_request_template.md
-?   ??? workflows/ci.yml
-??? .nvmrc
-??? backend/
-?   ??? prisma/
-?   ?   ??? migrations/
-?   ?   ??? schema.prisma
-?   ?   ??? seed.ts
-?   ??? src/
-?   ?   ??? common/
-?   ?   ??? config/
-?   ?   ??? modules/
-?   ?   ??? prisma/
-?   ??? test/
-?   ??? package.json
-??? frontend/
-?   ??? public/
-?   ??? src/
-?   ?   ??? app/
-?   ?   ??? components/
-?   ?   ??? features/
-?   ?   ??? lib/
-?   ??? package.json
-??? README.md
+├── .github/
+│   ├── pull_request_template.md
+│   └── workflows/ci.yml
+├── .nvmrc
+├── backend/
+│   ├── prisma/
+│   │   ├── migrations/
+│   │   ├── schema.prisma
+│   │   └── seed.ts
+│   ├── src/
+│   │   ├── common/
+│   │   ├── config/
+│   │   ├── modules/
+│   │   └── prisma/
+│   ├── test/
+│   └── package.json
+├── frontend/
+│   ├── public/
+│   ├── src/
+│   │   ├── app/
+│   │   ├── components/
+│   │   ├── features/
+│   │   └── lib/
+│   └── package.json
+└── README.md
 ```
 
-The applications have separate dependency manifests and lockfiles. Run npm commands in the corresponding application directory. API routes and role guards are defined in [backend/src/modules](backend/src/modules); the data model is in [schema.prisma](backend/prisma/schema.prisma).
+Backend và frontend có `package.json` cùng lockfile riêng. Chạy lệnh npm trong đúng thư mục ứng dụng. Các endpoint và guard phân quyền nằm trong [backend/src/modules](backend/src/modules); mô hình dữ liệu được định nghĩa tại [schema.prisma](backend/prisma/schema.prisma).
 
-## Prerequisites
+## Yêu cầu môi trường
 
-- **Node.js 22.22.3**, as pinned in [.nvmrc](.nvmrc), for the repository's standard development and CI environment. Both manifests permit `^22.22.3 || >=24.15.0`.
-- **npm 11.9.0 or later.** Check npm separately from Node.js.
-- **PostgreSQL** with a dedicated development database and permission to apply the checked-in migrations. The repository contains Compose configurations using PostgreSQL 16 and 17; it does not establish a single tested minimum server version.
-- **Git** and a browser.
-- **Docker is optional** if PostgreSQL is provided another way. The Compose files are not interchangeable; review their versions, ports, volumes, and local access configuration before choosing one.
+- **Node.js 22.22.3**, theo [.nvmrc](.nvmrc), là phiên bản chuẩn của môi trường phát triển và CI. Hai ứng dụng khai báo dải phiên bản hỗ trợ là `^22.22.3 || >=24.15.0`.
+- **npm từ 11.9.0 trở lên.** Kiểm tra phiên bản npm riêng với Node.js.
+- **PostgreSQL** và một database dành riêng cho phát triển, với quyền áp dụng migrations trong repository. Các file Compose hiện dùng PostgreSQL 16 và 17; repository chưa xác định một phiên bản server tối thiểu đã được kiểm chứng thống nhất.
+- **Git** và trình duyệt web.
+- **Docker là tùy chọn** nếu đã có PostgreSQL theo cách khác. Các file Compose không hoàn toàn tương đương; cần xem phiên bản, cổng, volume và cấu hình truy cập trước khi chọn sử dụng.
 
-Check your tools:
+Kiểm tra công cụ:
 
 ```sh
 node --version
@@ -106,16 +106,16 @@ npm --version
 git --version
 ```
 
-## Installation
+## Cài đặt
 
-Clone the repository:
+Tải mã nguồn:
 
 ```sh
 git clone https://github.com/Lht09112005/pharmacy-system.git
 cd pharmacy-system
 ```
 
-Install the locked dependencies for both applications:
+Cài thư viện theo lockfile của từng ứng dụng:
 
 ```sh
 cd backend
@@ -125,11 +125,11 @@ npm ci
 cd ..
 ```
 
-Use the checked-in lockfiles. Do not delete them or bypass engine/dependency errors with force flags. Dependencies and Prisma engines may require network access during setup.
+Giữ nguyên lockfile đã được đưa vào Git. Không xóa lockfile hoặc dùng cờ ép buộc để bỏ qua lỗi phiên bản/thư viện. Quá trình cài đặt và tải Prisma engine có thể cần kết nối mạng.
 
-## Environment configuration
+## Cấu hình môi trường
 
-Create local configuration files from the tracked templates. From the repository root, use the commands for your shell.
+Tạo file cấu hình cục bộ từ các template được theo dõi trong Git. Chạy tại thư mục gốc, theo shell đang sử dụng.
 
 **PowerShell:**
 
@@ -145,37 +145,37 @@ cp backend/.env.example backend/.env
 cp frontend/.env.example frontend/.env.local
 ```
 
-Only copy when the destination does not already exist. Review the templates and replace their local access configuration before use; do not treat example values as shared deployment settings. The applications read their own configuration files when launched from their respective directories.
+Chỉ sao chép khi file đích chưa tồn tại để tránh ghi đè cấu hình riêng. Đọc template và thay cấu hình truy cập trước khi dùng; không coi giá trị mẫu là cấu hình triển khai dùng chung. Mỗi ứng dụng đọc file cấu hình của mình khi được chạy từ thư mục tương ứng.
 
-### Backend variables
+### Biến môi trường backend
 
-| Variable | Requirement and behavior | Configuration guidance |
+| Biến | Yêu cầu và hành vi | Hướng dẫn cấu hình |
 | --- | --- | --- |
-| `DATABASE_URL` | Required by environment validation and Prisma. | Set `<DATABASE_CONNECTION_STRING>` using privately supplied database access details. |
-| `FRONTEND_ORIGIN` | Required by environment validation; added to the API's CORS allowlist. | Use `http://localhost:3002` for the local frontend commands below. |
-| `PORT` | Optional; defaults to `3001`. Must be a valid port number. | Change the frontend API URL if this changes. |
-| `APP_TIMEZONE` | Optional; defaults to `Asia/Ho_Chi_Minh`. Other values are currently rejected. | Keep this value for business-date calculations. |
-| `JWT_SECRET` | The code has a development fallback. Set an explicit private secret for each environment. | Use `<GENERATE_A_RANDOM_SECRET_LOCALLY>`; do not rely on the fallback outside isolated development. |
-| `JWT_EXPIRES_IN` | Optional; defaults to `1d`. | Set the desired JWT lifetime, for example `8h`. |
-| `NODE_ENV` | Controls runtime behavior, including secure authentication cookies in production and the seed check in test mode. | Production requires `production`; it does **not** disable automatic seeding. |
+| `DATABASE_URL` | Bắt buộc đối với kiểm tra môi trường và Prisma. | Thay `<DATABASE_CONNECTION_STRING>` bằng chuỗi kết nối được cung cấp riêng. |
+| `FRONTEND_ORIGIN` | Bắt buộc; được thêm vào danh sách origin cho phép của CORS. | Dùng `http://localhost:3002` cho các lệnh chạy frontend bên dưới. |
+| `PORT` | Tùy chọn, mặc định `3001`; phải là số cổng hợp lệ. | Nếu đổi cổng, cập nhật API URL của frontend tương ứng. |
+| `APP_TIMEZONE` | Tùy chọn, mặc định `Asia/Ho_Chi_Minh`; hiện từ chối giá trị khác. | Giữ giá trị này để thống nhất ngày nghiệp vụ. |
+| `JWT_SECRET` | Mã nguồn có giá trị dự phòng phục vụ phát triển. Cần đặt secret riêng cho từng môi trường. | Thay `<GENERATE_A_RANDOM_SECRET_LOCALLY>` bằng secret được tạo riêng; không dùng giá trị dự phòng ngoài môi trường phát triển cô lập. |
+| `JWT_EXPIRES_IN` | Tùy chọn, mặc định `1d`. | Đặt thời hạn JWT phù hợp, ví dụ `8h`. |
+| `NODE_ENV` | Chi phối hành vi runtime, bao gồm cookie bảo mật ở production và kiểm tra seed ở chế độ test. | Khi triển khai dùng `production`; giá trị này **không** tắt cơ chế tự seed. |
 
-Placeholders are explanatory and must be replaced before running the application. The current backend CORS configuration also includes local development origins on ports 3000, 3001, and 3002; setting `FRONTEND_ORIGIN` adds an origin rather than removing those entries.
+Các placeholder chỉ có tính minh họa và phải được thay trước khi chạy. CORS hiện cũng cho phép các origin phát triển cục bộ ở cổng 3000, 3001 và 3002; `FRONTEND_ORIGIN` bổ sung origin, không loại bỏ các mục này.
 
-### Frontend variables
+### Biến môi trường frontend
 
-| Variable | Requirement and behavior | Local value |
+| Biến | Yêu cầu và hành vi | Giá trị dùng trên máy phát triển |
 | --- | --- | --- |
-| `NEXT_PUBLIC_API_BASE_URL` | Optional; defaults to the local backend API URL. Include `/api/v1`. | `http://localhost:3001/api/v1` |
+| `NEXT_PUBLIC_API_BASE_URL` | Tùy chọn; mặc định trỏ đến API backend cục bộ. Đường dẫn phải gồm `/api/v1`. | `http://localhost:3001/api/v1` |
 
-`NEXT_PUBLIC_*` values are exposed to browser code and may be embedded during the frontend build. Never use these variables for secrets. Rebuild the frontend when changing its deployment API URL.
+Biến `NEXT_PUBLIC_*` được đưa vào mã chạy trên trình duyệt và có thể được nhúng khi build frontend. Không lưu secrets trong các biến này. Cần build lại khi thay API URL của bản triển khai.
 
-Obtain application access and database configuration privately from the project administrator. Do not publish credentials, tokens, connection strings, local environment files, or real customer/patient data in commits, issues, or pull requests.
+Nhận quyền truy cập ứng dụng và cấu hình database qua kênh riêng từ người quản lý dự án. Không đưa thông tin đăng nhập, token, chuỗi kết nối, file môi trường hoặc dữ liệu khách hàng/người bệnh thật vào commit, issue hay pull request.
 
-## Database setup
+## Thiết lập cơ sở dữ liệu
 
-### New development database
+### Database phát triển mới
 
-Use a database dedicated to this project. After configuring `backend/.env`, run from `backend/`:
+Sử dụng database dành riêng cho dự án. Sau khi cấu hình `backend/.env`, chạy tại `backend/`:
 
 ```sh
 npm run prisma:generate
@@ -183,131 +183,131 @@ npm run prisma:validate
 npx prisma migrate deploy
 ```
 
-Client generation creates local application code; migration deployment applies database changes. The migration command is available through the locally installed Prisma CLI even though there is no separate npm migration script.
+Lệnh generate tạo Prisma Client trên máy; lệnh migrate áp dụng thay đổi vào database. Lệnh migration sử dụng Prisma CLI đã cài trong dự án, dù chưa có npm script riêng cho thao tác này.
 
-### Existing database
+### Database đã có dữ liệu
 
-Review incoming migrations and back up important data before applying them. Use `npx prisma migrate deploy` to apply pending migrations, then regenerate the Prisma Client if the schema changed. Do not reset the database, modify shared migrations, or seed as a routine update step.
+Đọc migrations mới và sao lưu dữ liệu quan trọng trước khi áp dụng. Dùng `npx prisma migrate deploy` để áp dụng migrations chưa chạy, sau đó tạo lại Prisma Client nếu schema thay đổi. Không reset database, sửa migrations đã dùng chung hoặc seed trong quy trình cập nhật thông thường.
 
-### Automatic seeding and startup writes
+### Tự seed và ghi dữ liệu khi khởi động
 
-**Read this before starting the backend against an existing database.**
+**Cần đọc phần này trước khi khởi động backend với database đã có dữ liệu.**
 
-The current [Prisma service](backend/src/prisma/prisma.service.ts) synchronizes database sequences during initialization. Outside test mode, it also invokes a demo snapshot seed if any of these counts are below their thresholds:
+[Prisma service](backend/src/prisma/prisma.service.ts) hiện đồng bộ sequence của database khi khởi tạo. Ngoài chế độ test, hệ thống còn gọi seed dữ liệu mẫu nếu bất kỳ số lượng nào dưới ngưỡng sau:
 
-- 28 medicines;
-- 35 medicine batches;
-- 20 completed invoices.
+- 28 thuốc;
+- 35 lô thuốc;
+- 20 hóa đơn hoàn tất.
 
-The snapshot uses upserts, including updates to existing records with matching identifiers. It is not an empty-database-only initializer. It can introduce demo records or overwrite some existing catalog/customer information.
+Seed sử dụng upsert, bao gồm cập nhật bản ghi có mã định danh trùng. Cơ chế này không chỉ áp dụng cho database trống; nó có thể bổ sung dữ liệu mẫu hoặc ghi đè một phần thông tin danh mục/khách hàng đang có.
 
-An explicit `npm run prisma:seed` command exists for intentionally loading demo data into a disposable development/test database. It is not required in the normal installation or update command sequence above. Arrange initial application access privately with the administrator.
+Lệnh `npm run prisma:seed` dùng khi chủ động nạp dữ liệu mẫu vào database phát triển/kiểm thử có thể bỏ đi. Lệnh này không nằm trong chuỗi cài đặt hoặc cập nhật thông thường ở trên. Việc cấp quyền truy cập ban đầu cần được trao đổi riêng với người quản lý dự án.
 
-The automatic seed check is skipped when `NODE_ENV=test` or `VITEST` is set, but sequence synchronization still runs. There is no dedicated production seed-disable option in the current implementation. Do not use test mode as a production workaround. Resolve this startup behavior before deploying against operational data.
+Kiểm tra tự seed được bỏ qua khi `NODE_ENV=test` hoặc có biến `VITEST`, nhưng đồng bộ sequence vẫn chạy. Hiện chưa có tùy chọn chuyên biệt để tắt seed trong production. Không dùng chế độ test như một cách khắc phục cho production; cần xử lý hành vi khởi động này trước khi sử dụng dữ liệu vận hành thật.
 
-## Running locally
+## Chạy trên máy phát triển
 
-Use a disposable development database for the current automatic-seeding behavior. Start the applications in separate terminals from the repository root.
+Với cơ chế tự seed hiện tại, sử dụng database phát triển có thể bỏ đi. Mở hai terminal riêng tại thư mục gốc dự án.
 
-**Terminal 1 ? backend:**
+**Terminal 1 — backend:**
 
 ```sh
 cd backend
 npm run start:dev
 ```
 
-**Terminal 2 ? frontend:**
+**Terminal 2 — frontend:**
 
 ```sh
 cd frontend
 npm run dev -- --port 3002
 ```
 
-| Service | Local address |
+| Thành phần | Địa chỉ cục bộ |
 | --- | --- |
-| Web application | `http://localhost:3002` |
-| REST API base | `http://localhost:3001/api/v1` |
-| API liveness | `http://localhost:3001/api/v1/health` |
-| Database readiness | `http://localhost:3001/api/v1/health/ready` |
+| Giao diện web | `http://localhost:3002` |
+| Đường dẫn gốc REST API | `http://localhost:3001/api/v1` |
+| Kiểm tra API còn hoạt động | `http://localhost:3001/api/v1/health` |
+| Kiểm tra kết nối database | `http://localhost:3001/api/v1/health/ready` |
 
-The frontend development script does not pin port 3002; the explicit argument above keeps the browser URL consistent with the environment configuration. Check terminal output for the actual bound port.
+Script phát triển của frontend không cố định cổng 3002; tham số cổng ở trên giúp URL trình duyệt khớp với cấu hình môi trường. Kiểm tra terminal để biết cổng thực tế mà ứng dụng sử dụng.
 
-The liveness endpoint reports that the API can respond. It does not prove database connectivity. The readiness endpoint queries PostgreSQL and returns a service-unavailable response when the database cannot be reached. Neither check verifies all business workflows.
+Endpoint liveness (`/health`) chỉ cho biết API có thể phản hồi, không chứng minh database đã kết nối. Endpoint readiness (`/health/ready`) truy vấn PostgreSQL và trả lỗi dịch vụ không sẵn sàng khi không kết nối được. Cả hai đều không thay thế kiểm thử nghiệp vụ.
 
-## Roles and workflows
+## Vai trò và luồng nghiệp vụ
 
-Permissions are enforced by API guards and service-level checks. A staff member can hold multiple roles, but ownership restrictions still apply.
+Quyền được kiểm tra bằng guard của API và logic trong service. Nhân viên có thể giữ nhiều vai trò, nhưng vẫn phải tuân thủ điều kiện người lập phiếu.
 
-| Role | Summary of relevant permissions |
+| Vai trò | Tóm tắt quyền liên quan |
 | --- | --- |
-| `QUAN_LY` ? Manager | Manage staff and suppliers, review goods receipts and stocktakes, and access management reports. Sales mutations require the sales role as well. |
-| `QUAN_LY_KHO` ? Warehouse staff | Work with medicines and inventory, look up suppliers, create goods receipts, edit their own draft receipts, and prepare/submit stocktakes. Cannot create suppliers or confirm receipt imports. |
-| `BAN_THUOC` ? Sales staff | Work with sales, customer and prescription records, and look up medicines and stock availability. Cannot create suppliers or approve goods receipts. |
+| `QUAN_LY` — Quản lý | Quản lý nhân viên và nhà cung cấp, duyệt nhập kho/kiểm kê, xem báo cáo quản lý. Muốn thực hiện thao tác ghi dữ liệu bán hàng cần có thêm vai trò bán thuốc. |
+| `QUAN_LY_KHO` — Thủ kho | Làm việc với thuốc và tồn kho, tra cứu nhà cung cấp, lập phiếu nhập, sửa phiếu nháp của mình, lập và gửi kiểm kê. Không được tạo nhà cung cấp hoặc xác nhận nhập kho. |
+| `BAN_THUOC` — Nhân viên bán thuốc | Làm việc với bán hàng, khách hàng và đơn thuốc; tra cứu thuốc và tồn khả dụng. Không được tạo nhà cung cấp hoặc duyệt nhập kho. |
 
-This is a workflow summary; endpoint guards in the backend define the full permission set.
+Bảng trên tóm tắt các luồng chính; guard của từng endpoint trong backend xác định tập quyền đầy đủ.
 
-### Suppliers
+### Nhà cung cấp
 
-Only managers can create or update suppliers. Warehouse staff can select existing suppliers when preparing a receipt. The quick-create supplier control follows the same manager-only restriction.
+Chỉ Quản lý được tạo hoặc cập nhật nhà cung cấp. Thủ kho có thể chọn nhà cung cấp hiện có khi lập phiếu nhập. Thao tác tạo nhanh nhà cung cấp cũng áp dụng cùng giới hạn quyền.
 
-### Goods receipts
+### Phiếu nhập kho
 
-1. A manager or warehouse staff member creates a receipt in `NHAP` (draft) status. Draft creation does not increase stock.
-2. Only its creator may edit its supplier, medicines, batches, expiry dates, quantities, or prices. The backend compares the authenticated `staffId` with the receipt's creator; account IDs and extra roles do not bypass this check.
-3. A manager reviewing another staff member's receipt sees read-only content and may confirm or cancel it under the existing API permissions. Confirmation uses persisted receipt contents rather than first saving an edit from that screen.
-4. Managers can edit their own drafts. Confirmation changes the receipt to `HOAN_TAT` and updates inventory through the existing transaction flow.
-5. Cancellation changes a draft to `DA_HUY`. The cancellation endpoint remains available to both manager and warehouse roles; creator-only restrictions apply to editing, not to cancellation.
-6. Completed or cancelled receipts cannot be edited. Completed receipts cannot be cancelled through the normal sequential flow; see the concurrency limitation below.
+1. Quản lý hoặc Thủ kho lập phiếu ở trạng thái `NHAP` (nháp). Lập nháp chưa làm tăng tồn kho.
+2. Chỉ người lập được sửa nhà cung cấp, thuốc, lô, hạn dùng, số lượng và đơn giá. Backend so sánh `staffId` từ phiên xác thực với người lập phiếu; mã tài khoản và vai trò bổ sung không bỏ qua kiểm tra này.
+3. Quản lý xem phiếu của nhân viên khác ở chế độ chỉ đọc, vẫn được xác nhận hoặc hủy theo quyền API hiện có. Khi xác nhận, hệ thống sử dụng nội dung đã lưu, không tự lưu thay đổi từ màn hình đó trước.
+4. Quản lý được sửa phiếu nháp do chính mình lập. Xác nhận chuyển phiếu sang `HOAN_TAT` và cập nhật tồn kho qua luồng transaction hiện có.
+5. Hủy phiếu nháp chuyển trạng thái sang `DA_HUY`. Endpoint hủy vẫn cho phép cả Quản lý và Thủ kho; giới hạn người lập áp dụng cho chỉnh sửa, không áp dụng cho hủy.
+6. Không được chỉnh sửa phiếu hoàn tất hoặc đã hủy. Luồng xử lý tuần tự không cho hủy phiếu hoàn tất; xem giới hạn về thao tác đồng thời ở phần dưới.
 
-### Stocktakes and notifications
+### Kiểm kê và thông báo
 
-Stocktakes move from counting to manager review; changed batch versions can require a recheck before approval. Pending notifications are selected by role and recipient. Receipt review tasks go to eligible managers excluding the receipt creator; receipt results go to the creator when another staff member performs the action.
+Phiếu kiểm kê được chuyển từ ghi số đếm sang chờ Quản lý duyệt; khi phiên bản lô thay đổi, hệ thống có thể yêu cầu kiểm tra lại. Thông báo chờ xử lý được lọc theo vai trò và người nhận. Yêu cầu duyệt phiếu nhập gửi đến Quản lý phù hợp, loại trừ người lập; kết quả phiếu gửi về người lập khi nhân viên khác thực hiện thao tác.
 
-The notification bell uses authenticated snapshots and SSE updates. Read state is stored per account in the browser. This is not cross-device read-state synchronization or a durable delivery guarantee.
+Chuông thông báo dùng danh sách đã xác thực và cập nhật SSE. Trạng thái đã đọc được lưu riêng theo tài khoản trên trình duyệt; chưa đồng bộ trạng thái đọc giữa các thiết bị và không bảo đảm mọi thông báo được lưu/giao bền vững.
 
-## Available scripts
+## Các lệnh có sẵn
 
-Run each command in the directory shown. See the [backend manifest](backend/package.json) and [frontend manifest](frontend/package.json) for exact definitions.
+Chạy lệnh trong đúng thư mục. Định nghĩa đầy đủ nằm tại [package.json của backend](backend/package.json) và [package.json của frontend](frontend/package.json).
 
 ### Backend (`backend/`)
 
-| Command | Purpose |
+| Lệnh | Mục đích |
 | --- | --- |
-| `npm run start` | Start through the Nest CLI. |
-| `npm run start:dev` | Start with file watching. |
-| `npm run start:debug` | Start in debug/watch mode. |
-| `npm run build` | Compile the backend into `dist/`. |
-| `npm run start:prod` | Run the compiled backend; requires a build and runtime environment configuration. |
-| `npm run typecheck` | Check TypeScript without emitting application code. |
-| `npm run lint` | Run Oxlint against source and tests. |
-| `npm run format` | Rewrite source/test formatting with Prettier; review its changes. |
-| `npm test` | Run the Vitest unit and business-rule suites. |
-| `npm run test:watch` | Run Vitest interactively. |
-| `npm run test:cov` | Run tests with coverage collection. |
-| `npm run test:debug` | Run tests with the debugger and file parallelism disabled. |
-| `npm run test:e2e` | Run the separate HTTP smoke-test suite. |
-| `npm run prisma:generate` | Generate Prisma Client from the schema. |
-| `npm run prisma:validate` | Validate the Prisma schema. |
-| `npm run prisma:seed` | Load the demo snapshot; potentially modifies existing records. |
-| `npm run deploy` | Invokes `nest deploy`; not a documented, configured deployment procedure for this repository. |
+| `npm run start` | Khởi động qua Nest CLI. |
+| `npm run start:dev` | Khởi động và theo dõi thay đổi file. |
+| `npm run start:debug` | Khởi động ở chế độ debug và theo dõi file. |
+| `npm run build` | Biên dịch backend vào `dist/`. |
+| `npm run start:prod` | Chạy backend đã biên dịch; cần build và cấu hình môi trường runtime. |
+| `npm run typecheck` | Kiểm tra TypeScript, không xuất mã ứng dụng. |
+| `npm run lint` | Chạy Oxlint cho mã nguồn và test. |
+| `npm run format` | Định dạng lại mã nguồn/test bằng Prettier; cần kiểm tra diff sau khi chạy. |
+| `npm test` | Chạy các bộ kiểm thử đơn vị và nghiệp vụ bằng Vitest. |
+| `npm run test:watch` | Chạy Vitest ở chế độ tương tác. |
+| `npm run test:cov` | Chạy test và thu thập độ bao phủ. |
+| `npm run test:debug` | Chạy test với debugger, tắt chạy song song theo file. |
+| `npm run test:e2e` | Chạy bộ kiểm thử HTTP cơ bản riêng. |
+| `npm run prisma:generate` | Tạo Prisma Client từ schema. |
+| `npm run prisma:validate` | Kiểm tra tính hợp lệ của Prisma schema. |
+| `npm run prisma:seed` | Nạp dữ liệu mẫu; có thể thay đổi bản ghi hiện có. |
+| `npm run deploy` | Gọi `nest deploy`; chưa phải quy trình triển khai đã được cấu hình và xác minh cho repository này. |
 
 ### Frontend (`frontend/`)
 
-| Command | Purpose |
+| Lệnh | Mục đích |
 | --- | --- |
-| `npm run dev -- --port 3002` | Start the development server on the documented local port. |
-| `npm run build` | Create the production build. |
-| `npm run start -- --port 3002` | Serve a previously built application. |
-| `npm run typecheck` | Check TypeScript without emitting application code. |
-| `npm run lint` | Run ESLint. |
+| `npm run dev -- --port 3002` | Chạy server phát triển trên cổng được sử dụng trong hướng dẫn. |
+| `npm run build` | Tạo bản build production. |
+| `npm run start -- --port 3002` | Chạy ứng dụng đã build. |
+| `npm run typecheck` | Kiểm tra TypeScript, không xuất mã ứng dụng. |
+| `npm run lint` | Chạy ESLint. |
 
-There is no frontend test script in the current manifest.
+Frontend hiện chưa có script chạy test trong `package.json`.
 
-## Testing and quality checks
+## Kiểm thử và kiểm tra chất lượng
 
-After installing dependencies, generating Prisma Client, and supplying the backend environment configuration, run:
+Sau khi cài thư viện, tạo Prisma Client và cung cấp cấu hình môi trường backend, chạy các lệnh sau.
 
-**From `backend/`:**
+**Tại `backend/`:**
 
 ```sh
 npm run prisma:validate
@@ -318,7 +318,7 @@ npm run test:e2e
 npm run build
 ```
 
-**From `frontend/`:**
+**Tại `frontend/`:**
 
 ```sh
 npm run typecheck
@@ -326,19 +326,19 @@ npm run lint
 npm run build
 ```
 
-The business-rule acceptance suite uses an in-memory Prisma implementation to exercise transactions, inventory, FEFO, and related rules. Permission and notification tests use mocks, with additional HTTP/SSE coverage. Passing these suites does not establish PostgreSQL concurrency behavior in a real deployment.
+Bộ kiểm thử chấp nhận nghiệp vụ dùng mô phỏng Prisma trong bộ nhớ để kiểm tra transaction, tồn kho, FEFO và các quy tắc liên quan. Test phân quyền/thông báo sử dụng mock, đồng thời có kiểm tra bổ sung qua HTTP/SSE. Việc các test này đạt không chứng minh xử lý đồng thời trên PostgreSQL thực tế đã được kiểm chứng đầy đủ.
 
-The separate E2E suite currently checks API liveness through an initialized Nest application. It requires `DATABASE_URL` and `FRONTEND_ORIGIN` to satisfy environment validation. It does not require a successful database readiness check. Application initialization can still attempt sequence synchronization: use isolated test configuration rather than an operational database.
+Bộ E2E riêng hiện kiểm tra liveness của API thông qua ứng dụng Nest đã khởi tạo. Cần `DATABASE_URL` và `FRONTEND_ORIGIN` để vượt qua kiểm tra cấu hình. Test không yêu cầu readiness database thành công, nhưng khởi tạo ứng dụng vẫn có thể thực hiện đồng bộ sequence; sử dụng cấu hình thử nghiệm riêng, không trỏ đến database vận hành.
 
-Use a separate PostgreSQL database and browser sessions to verify complete login, receipt, sales, stocktake, and notification workflows. Build success is not a substitute for those checks.
+Dùng PostgreSQL thử nghiệm tách biệt và các phiên trình duyệt để kiểm tra đầy đủ đăng nhập, nhập kho, bán hàng, kiểm kê và thông báo. Build thành công không thay thế các kiểm tra này.
 
-[GitHub Actions CI](.github/workflows/ci.yml) installs locked dependencies and runs backend schema validation, typecheck, lint, tests, and build, plus frontend typecheck, lint, and build. It uses the Node version in `.nvmrc`; it does not provision a PostgreSQL service for a full database integration suite.
+[GitHub Actions CI](.github/workflows/ci.yml) cài thư viện theo lockfile, kiểm tra schema, typecheck, lint, test và build backend; đồng thời typecheck, lint và build frontend. CI dùng phiên bản Node trong `.nvmrc`, chưa khởi tạo PostgreSQL service để chạy bộ kiểm thử tích hợp database đầy đủ.
 
-## Production builds and deployment
+## Build và triển khai
 
-The repository supports local production builds, but does not provide a verified end-to-end production deployment procedure. In particular, the startup seed behavior described above must be addressed before connecting operational data.
+Repository hỗ trợ tạo bản build production trên máy, nhưng chưa cung cấp quy trình triển khai production hoàn chỉnh đã được xác minh. Đặc biệt, cần xử lý cơ chế seed khi khởi động trước khi kết nối dữ liệu vận hành thật.
 
-Build from the application directories:
+Build từng ứng dụng, bắt đầu từ thư mục gốc:
 
 ```sh
 cd backend
@@ -349,7 +349,7 @@ npm run build
 cd ..
 ```
 
-After the startup-data behavior has been reviewed and resolved, the compiled applications can be started in separate terminals. For example, in **PowerShell**, from the repository root:
+Sau khi hành vi ghi dữ liệu lúc khởi động đã được rà soát và xử lý, có thể chạy hai ứng dụng đã build trong các terminal riêng. Ví dụ với **PowerShell**, bắt đầu tại thư mục gốc:
 
 ```powershell
 cd backend
@@ -362,39 +362,39 @@ cd frontend
 npm run start -- --port 3002
 ```
 
-These commands are not a complete deployment recipe. Supply private environment configuration, an appropriate database, backups, reviewed migrations, HTTPS, and the intended frontend origin. Production authentication cookies are marked secure; check cookie behavior against the actual domain arrangement. Configure any reverse proxy to support long-lived SSE connections.
+Các lệnh trên không phải hướng dẫn triển khai hoàn chỉnh. Cần cấu hình riêng cho môi trường, database phù hợp, sao lưu, migrations đã rà soát, HTTPS và origin frontend. Cookie xác thực ở production có thuộc tính bảo mật; kiểm tra hành vi cookie theo cách bố trí domain thực tế. Nếu có reverse proxy, cấu hình hỗ trợ kết nối SSE kéo dài.
 
-Set `NEXT_PUBLIC_API_BASE_URL` before building the frontend. Preserve the backend's required local state appropriately, or resolve its file-backed design before using ephemeral storage or multiple API instances. Do not assume the development Compose files or the `deploy` script supply these deployment requirements.
+Đặt `NEXT_PUBLIC_API_BASE_URL` trước khi build frontend. Bảo toàn trạng thái cục bộ cần thiết của backend hoặc xử lý thiết kế lưu file trước khi dùng lưu trữ tạm thời hay nhiều API instance. Không mặc định rằng các file Compose phát triển hoặc script `deploy` đã đáp ứng các yêu cầu này.
 
-## Troubleshooting
+## Xử lý sự cố
 
-| Symptom | Checks and next steps |
+| Hiện tượng | Cách kiểm tra |
 | --- | --- |
-| `EBADENGINE` or unsupported runtime | Compare `node --version` and `npm --version` with `.nvmrc` and both manifests. Use a supported runtime, then retry `npm ci`. |
-| Missing required environment variable | Confirm the correct application directory and local configuration file. The backend requires `DATABASE_URL` and `FRONTEND_ORIGIN`. Do not post their private values in logs or issues. |
-| Prisma Client missing or out of date | Run `npm run prisma:generate` in `backend/`. Check access to the Prisma engine download service if generation fails. |
-| Database readiness returns an error | Check that PostgreSQL is running, the private connection configuration is correct, network access is allowed, and migrations have been applied. Liveness alone is insufficient. |
-| Browser API or CORS failure | Compare the browser origin, `FRONTEND_ORIGIN`, API port, and `NEXT_PUBLIC_API_BASE_URL`, including `/api/v1`. Restart development services after configuration changes; rebuild for public frontend deployment-variable changes. |
-| Address already in use | Identify the process using the port or select an available port, then update the matching origin/API configuration. |
-| Test runner cannot spawn a process | Check operating-system, sandbox, and security-tool permissions. Do not disable application authentication or change business code to bypass a tooling restriction. |
+| `EBADENGINE` hoặc runtime không được hỗ trợ | Đối chiếu `node --version`, `npm --version` với `.nvmrc` và hai `package.json`. Dùng phiên bản phù hợp rồi chạy lại `npm ci`. |
+| Thiếu biến môi trường bắt buộc | Kiểm tra thư mục chạy và file cấu hình cục bộ. Backend cần `DATABASE_URL` và `FRONTEND_ORIGIN`; không đưa giá trị riêng tư vào log hoặc issue. |
+| Thiếu Prisma Client hoặc client chưa cập nhật | Chạy `npm run prisma:generate` tại `backend/`. Nếu lỗi tải engine, kiểm tra kết nối đến dịch vụ tải Prisma engine. |
+| Endpoint readiness báo lỗi | Kiểm tra PostgreSQL, cấu hình kết nối riêng, quyền truy cập mạng và migrations. Liveness thành công chưa đủ để kết luận database hoạt động. |
+| Lỗi API hoặc CORS trên trình duyệt | Đối chiếu origin trình duyệt, `FRONTEND_ORIGIN`, cổng API và `NEXT_PUBLIC_API_BASE_URL`, bao gồm `/api/v1`. Khởi động lại server phát triển sau khi đổi cấu hình; build lại khi đổi biến public của bản triển khai. |
+| Cổng đã được sử dụng | Xác định tiến trình đang giữ cổng hoặc chọn cổng khác, rồi cập nhật origin/API URL tương ứng. |
+| Công cụ test không tạo được tiến trình | Kiểm tra quyền của hệ điều hành, sandbox và công cụ bảo mật. Không tắt xác thực hay sửa nghiệp vụ để né giới hạn công cụ. |
 
-Do not reset the database, delete migrations, or remove real data as a troubleshooting shortcut.
+Không reset database, xóa migrations hoặc xóa dữ liệu thật để xử lý nhanh lỗi môi trường.
 
-## Current limitations
+## Giới hạn hiện tại
 
-- **Receipt cancellation versus confirmation:** cancellation reads status and then updates separately. Concurrent cancellation and confirmation can potentially leave a cancelled receipt whose inventory was already received.
-- **Pending medicine approval and rollback:** receipt confirmation clears pending medicine approval state inside the transaction callback, but that state is held outside the database transaction. A later failure or retry can leave the approval state inconsistent with rolled-back database changes.
-- **Local file state:** pending medicine approvals and notification history rely partly on local files. Persistence and coordination across multiple backend processes are not guaranteed by PostgreSQL transactions.
-- **Startup data changes:** automatic demo seeding is not limited to empty databases and can run in production mode. Review the [database setup](#database-setup) section before using existing data.
-- **Validation coverage:** automated mocks and the HTTP smoke test do not cover every browser flow or concurrent PostgreSQL scenario.
+- **Hủy và xác nhận nhập kho đồng thời:** luồng hủy đọc trạng thái rồi cập nhật ở bước riêng. Nếu hủy và xác nhận chạy đồng thời, có nguy cơ phiếu bị chuyển thành đã hủy dù tồn kho đã được cộng.
+- **Đề xuất thuốc và rollback:** xác nhận nhập kho xóa trạng thái chờ duyệt thuốc bên trong callback transaction, nhưng trạng thái đó nằm ngoài transaction database. Nếu bước sau lỗi hoặc phải thử lại, trạng thái đề xuất có thể không khớp với dữ liệu đã rollback.
+- **Trạng thái lưu bằng file:** đề xuất thuốc và lịch sử thông báo phụ thuộc một phần vào file cục bộ. Transaction PostgreSQL không bảo đảm lưu bền vững hoặc phối hợp trạng thái này giữa nhiều tiến trình backend.
+- **Thay đổi dữ liệu khi khởi động:** tự seed không chỉ áp dụng cho database trống và có thể chạy ở production. Đọc [Thiết lập cơ sở dữ liệu](#thiết-lập-cơ-sở-dữ-liệu) trước khi dùng database có sẵn.
+- **Phạm vi kiểm chứng:** test dùng mock và kiểm tra HTTP cơ bản chưa bao phủ mọi luồng trình duyệt hoặc tình huống đồng thời trên PostgreSQL.
 
-The first two items are risks identified through code review; they are not claims of reproduction in a real concurrent PostgreSQL test. They remain present in the current receipt service. This README does not imply that they have been fixed.
+Hai mục đầu là rủi ro phát hiện qua rà soát mã, chưa phải kết luận đã tái hiện bằng kiểm thử đồng thời trên PostgreSQL thật. Chúng vẫn tồn tại trong service phiếu nhập hiện tại; README này không hàm ý các vấn đề đã được sửa.
 
-## Contributing
+## Đóng góp
 
-Keep changes focused on a specific task. Read the existing implementation, preserve shared migrations, and discuss schema, dependency, or cross-module changes with the team before broadening scope.
+Giữ thay đổi tập trung vào nhiệm vụ cụ thể. Đọc mã hiện tại, bảo toàn migrations đã dùng chung và trao đổi với nhóm khi thay đổi schema, thư viện hoặc nhiều module.
 
-Use English Conventional Commit messages that describe actual changes, for example:
+Viết commit message bằng tiếng Anh theo Conventional Commits, mô tả đúng thay đổi thực tế. Ví dụ:
 
 ```text
 fix(goods-receipts): enforce creator ownership on draft updates
@@ -402,8 +402,8 @@ test(notifications): cover recipient routing
 docs(readme): clarify local setup
 ```
 
-Run the relevant checks and report what passed, what was not run, and known limitations. Follow the [pull request template](.github/pull_request_template.md) when preparing a PR. Never include local secrets, private reports, or real patient/customer records in a contribution.
+Chạy kiểm tra phù hợp, nêu rõ kết quả, phần chưa chạy và giới hạn còn lại. Sử dụng [mẫu pull request](.github/pull_request_template.md) khi chuẩn bị PR. Không đưa secrets, báo cáo riêng hoặc dữ liệu khách hàng/người bệnh thật vào thay đổi.
 
-## License
+## Giấy phép
 
-No repository-level license file is currently tracked. The backend package is marked `UNLICENSED`. Do not assume an open-source license or redistribution rights from repository visibility; obtain permission from the project owner before reuse or redistribution.
+Repository hiện không theo dõi file giấy phép ở cấp dự án. Package backend được đánh dấu `UNLICENSED`. Không mặc định rằng repository công khai đồng nghĩa có giấy phép mã nguồn mở hoặc quyền phân phối lại; cần được chủ dự án cho phép trước khi tái sử dụng hay phân phối.
