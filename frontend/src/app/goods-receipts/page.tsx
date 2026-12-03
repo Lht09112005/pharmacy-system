@@ -26,8 +26,8 @@ interface ReceiptDraftRow {
   expectedBatchNumber: string;
   expectedExpiryDate: string;
   packUnit: PackUnitType;
-  packQty: number;
-  packConversion: number;
+  packQty: number | "";
+  packConversion: number | "";
   packPrice: string;
   quantity: number;
   unitPrice: string;
@@ -612,6 +612,12 @@ export default function GoodsReceiptsPage() {
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
       const dec = rowDecisions[i];
+      if (it.packQty === "" || it.packConversion === "") {
+        notify.error(
+          `Dòng #${i + 1}: Vui lòng nhập ${it.packQty === "" ? "số lượng nhập" : "hệ số quy đổi"}.`
+        );
+        return;
+      }
       if (!it.expectedBatchNumber.trim()) {
         notify.error(`Dòng #${i + 1}: Vui lòng nhập mã số lô.`);
         return;
@@ -1017,7 +1023,7 @@ export default function GoodsReceiptsPage() {
                                   med,
                                   it.packUnit
                                 );
-                                const nextQty = it.packQty * nextConv;
+                                const nextQty = Number(it.packQty) * nextConv;
                                 const nextPackPrice = String(
                                   Number(refPrice) * nextConv
                                 );
@@ -1203,7 +1209,7 @@ export default function GoodsReceiptsPage() {
                                           packPrice: String(
                                             Math.round(basePrice * nextConv)
                                           ),
-                                          quantity: r.packQty * nextConv,
+                                          quantity: Number(r.packQty) * nextConv,
                                         }
                                       : r
                                   )
@@ -1241,10 +1247,9 @@ export default function GoodsReceiptsPage() {
                                     min={1}
                                     value={it.packConversion}
                                     onChange={(e) => {
-                                      const nextConv = Math.max(
-                                        1,
-                                        Number(e.target.value || 1)
-                                      );
+                                      const nextConv = e.target.value === ""
+                                        ? ""
+                                        : Math.max(1, Number(e.target.value));
                                       const baseUnitPrice = Math.max(
                                         0,
                                         Number(it.unitPrice || 0)
@@ -1255,10 +1260,10 @@ export default function GoodsReceiptsPage() {
                                             ? {
                                                 ...r,
                                                 packConversion: nextConv,
-                                                quantity: r.packQty * nextConv,
+                                                quantity: Number(r.packQty) * Number(nextConv),
                                                 packPrice: String(
                                                   Math.round(
-                                                    baseUnitPrice * nextConv
+                                                    baseUnitPrice * Number(nextConv)
                                                   )
                                                 ),
                                               }
@@ -1286,10 +1291,9 @@ export default function GoodsReceiptsPage() {
                                 required
                                 value={it.packQty}
                                 onChange={(e) => {
-                                  const nextPackQty = Math.max(
-                                    1,
-                                    Number(e.target.value || 1)
-                                  );
+                                  const nextPackQty = e.target.value === ""
+                                    ? ""
+                                    : Math.max(1, Number(e.target.value));
                                   setItems((prev) =>
                                     prev.map((r, i) =>
                                       i === idx
@@ -1297,7 +1301,7 @@ export default function GoodsReceiptsPage() {
                                             ...r,
                                             packQty: nextPackQty,
                                             quantity:
-                                              nextPackQty * r.packConversion,
+                                              Number(nextPackQty) * Number(r.packConversion),
                                           }
                                         : r
                                     )
@@ -1311,7 +1315,7 @@ export default function GoodsReceiptsPage() {
                               (packLabel.toLowerCase() ===
                                 unitLabel.toLowerCase() &&
                                 it.packConversion === 1) ? (
-                                `${it.packQty.toLocaleString("vi-VN")} ${unitLabel}`
+                                `${it.packQty === "" ? "" : it.packQty.toLocaleString("vi-VN")} ${unitLabel}`
                               ) : (
                                 <>
                                   {it.packQty} {packLabel} ={" "}
@@ -1339,7 +1343,7 @@ export default function GoodsReceiptsPage() {
                                   0,
                                   Math.round(
                                     Number(nextUnitPrice || 0) *
-                                      Math.max(1, it.packConversion)
+                                      Math.max(1, Number(it.packConversion))
                                   )
                                 );
                                 setItems((prev) =>
@@ -1362,7 +1366,7 @@ export default function GoodsReceiptsPage() {
                             />
                             <span className="text-[11px] text-[#5c7a86] tabular-nums whitespace-nowrap">
                               {it.packUnit === "LE" ||
-                              it.packConversion <= 1 ? (
+                              Number(it.packConversion) <= 1 ? (
                                 `₫ / ${unitLabel}`
                               ) : (
                                 <>
@@ -1370,7 +1374,7 @@ export default function GoodsReceiptsPage() {
                                   <strong className="text-[#2c4c58]">
                                     {(
                                       Number(it.unitPrice || 0) *
-                                      it.packConversion
+                                      Number(it.packConversion)
                                     ).toLocaleString("vi-VN")}{" "}
                                     ₫
                                   </strong>
