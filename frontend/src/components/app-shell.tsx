@@ -14,14 +14,10 @@ import {
 import {
   getMeApi,
   getStoredAuthUserOrNull,
-  getMedicinesApi,
+  setStoredAuthUser,
   getInventoryAlertsApi,
-  getStocktakesApi,
-  getGoodsReceiptsApi,
-  getSalesApi,
   getRealtimeStreamUrl,
   getRecentRealtimeEventsApi,
-  getLastLocalMutationTs,
   clearApiGetCache,
   logoutApi,
   type AuthUser,
@@ -30,6 +26,7 @@ import {
 } from "@/lib/api-client";
 import { BrandLogoMark } from "@/components/brand-logo";
 import { notify } from "@/lib/notify";
+import { notificationReadKey, readNotificationIds, uniqueNotificationSnapshot, inventorySummaryKey } from "@/lib/notification-state";
 
 gsap.registerPlugin(useGSAP);
 
@@ -158,281 +155,42 @@ interface AppNotificationItem {
   desc: string;
   timeLabel: string;
   sortTimestamp: number;
+  priority: number;
   href: string;
 }
 
-const READ_NOTIFICATIONS_STORAGE_KEY = "pharmacy_read_notifications_v1";
-
-function getReadNotificationsKey(userId?: number | null): string {
-  const uid = userId ?? getStoredAuthUserOrNull()?.id ?? "anon";
-  return `${READ_NOTIFICATIONS_STORAGE_KEY}_u${uid}`;
-}
-
 function loadReadNotificationIds(userId?: number | null): Set<string> {
-  if (typeof window === "undefined") return new Set();
-  const merged = new Set<string>();
-  try {
-    const keys = [
-      getReadNotificationsKey(userId),
-      READ_NOTIFICATIONS_STORAGE_KEY,
-    ];
-    for (const key of keys) {
-      const raw = window.localStorage.getItem(key);
-      if (!raw) continue;
-      const arr = JSON.parse(raw);
-      if (Array.isArray(arr)) {
-        for (const item of arr) {
-          if (typeof item === "string") merged.add(item);
-        }
-      }
-    }
-  } catch {
-    // ignore
-  }
-  return merged;
+  if (typeof window === "undefined" || userId == null) return new Set();
+  return readNotificationIds(window.localStorage, userId);
 }
 
 function saveReadNotificationIds(ids: Set<string>, userId?: number | null) {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined" || userId == null) return;
   try {
-    const serialized = JSON.stringify(Array.from(ids));
-    window.localStorage.setItem(getReadNotificationsKey(userId), serialized);
-    window.localStorage.setItem(READ_NOTIFICATIONS_STORAGE_KEY, serialized);
+    window.localStorage.setItem(notificationReadKey(userId), JSON.stringify([...ids]));
   } catch {
-    // ignore
+    // Storage may be unavailable; keep the current session's read state.
   }
 }
 
-function formatShortDate(iso: string): string {
-  if (!iso) return "";
-  const d = iso.slice(0, 10).split("-");
-  if (d.length !== 3) return iso;
-  return `${d[2]}/${d[1]}/${d[0]}`;
+function isNotificationRead(item: AppNotificationItem, readSet: Set<string>): boolean {
+  return readSet.has(item.id);
 }
 
-function formatDateTimeShort(iso: string): string {
-  if (!iso) return "";
-  try {
-    return new Date(iso).toLocaleString("vi-VN", {
-      timeZone: "Asia/Ho_Chi_Minh",
-      hour: "2-digit",
-      minute: "2-digit",
-      day: "2-digit",
-      month: "2-digit",
-    });
-  } catch {
-    return formatShortDate(iso);
-  }
-}
-
-function formatVnd(value: string | number): string {
-  const num = typeof value === "number" ? value : Number(value || 0);
-  return `${Math.round(num).toLocaleString("vi-VN")} ₫`;
-}
-
-function shouldShowRealtimeEventInBell(
-  evt: RealtimeEventPayload,
-  roles?: RoleName[]
-): boolean {
-  // Không đẩy các thao tác phụ (như tạo/sửa khách hàng tại quầy, sửa hồ sơ cá nhân,
-  // hoặc bước tạo/cập nhật đơn nháp tạm thời) vào Chuông thông báo để tránh rác thông báo.
-  if (
-    evt.domain === "CUSTOMERS" ||
-    evt.domain === "PROFILE" ||
-    evt.action === "CREATE_SALE" ||
-    evt.action === "UPDATE_SALE"
-  ) {
-    return false;
-  }
-
-  const activeRoles = roles ?? getStoredAuthUserOrNull()?.roles ?? [];
-  if (activeRoles.length === 0) return false;
-
-  const isManager = activeRoles.includes("QUAN_LY");
-  const isWarehouse = activeRoles.includes("QUAN_LY_KHO");
-  const isSeller = activeRoles.includes("BAN_THUOC");
-
-  // 1. Nghiệp vụ Kho (Nhập kho, Kiểm kê kho, Nhà cung cấp): CHỈ gửi cho Quản lý và Quản lý kho (KHÔNG gửi cho Dược sĩ bán thuốc)
-  if (
-    evt.domain === "GOODS_RECEIPTS" ||
-    evt.domain === "STOCKTAKES" ||
-    evt.domain === "SUPPLIERS"
-  ) {
-    return isManager || isWarehouse;
-  }
-
-  // 2. Nghiệp vụ Bán hàng tại quầy & Đơn thuốc: CHỈ gửi cho Quản lý và Dược sĩ bán thuốc (KHÔNG gửi cho Quản lý kho)
-  if (evt.domain === "SALES" || evt.domain === "PRESCRIPTIONS") {
-    return isManager || isSeller;
-  }
-
-  // 3. Nghiệp vụ Nhân sự: CHỈ gửi cho Quản lý
-  if (evt.domain === "USERS") {
-    return isManager;
-  }
-
-  // 4. Nghiệp vụ Danh mục thuốc:
-  // - Đề xuất chờ duyệt / từ chối duyệt trạng thái KD hoặc chỉnh định mức kho: chỉ Quản lý và Quản lý kho
-  // - Thuốc chính thức ngừng KD / mở bán lại / thêm mới / cập nhật giá: tất cả vai trò đều cần biết
-  if (evt.domain === "MEDICINES") {
-    if (
-      evt.action === "REQUEST_MEDICINE_STATUS" ||
-      evt.action === "REJECT_MEDICINE_STATUS" ||
-      evt.action === "UPDATE_MEDICINE_THRESHOLD"
-    ) {
-      return isManager || isWarehouse;
-    }
-    return isManager || isWarehouse || isSeller;
-  }
-
-  return isManager || isWarehouse || isSeller;
-}
-
-function getCanonicalNotificationEntityKey(href: string, id: string): string {
-  const invMatch =
-    href.match(/^\/invoices\/(\d+)/) ?? href.match(/draftId=(\d+)/);
-  if (invMatch) return `invoice:${invMatch[1]}`;
-  const grMatch = href.match(/^\/goods-receipts\/(\d+)/);
-  if (grMatch) return `gr:${grMatch[1]}`;
-  const stMatch = href.match(/^\/stocktakes\/(\d+)/);
-  if (stMatch) return `st:${stMatch[1]}`;
-  const rxMatch = href.match(/^\/prescriptions\/(\d+)/);
-  if (rxMatch) return `rx:${rxMatch[1]}`;
-  const medMatch = href.match(/^\/medicines\/(\d+)/);
-  if (
-    medMatch &&
-    (id.startsWith("rt-") ||
-      id.startsWith("inactive-med-") ||
-      id.startsWith("pending-med-"))
-  ) {
-    return `med-status:${medMatch[1]}`;
-  }
-  return id;
-}
-
-function getNotificationStageSignature(item: AppNotificationItem): string {
-  const href = item.href || "";
-  const t = item.title.toLowerCase();
-
-  const invMatch =
-    href.match(/^\/invoices\/(\d+)/) ?? href.match(/draftId=(\d+)/);
-  if (invMatch) return `stage:invoice:${invMatch[1]}`;
-
-  const grMatch = href.match(/^\/goods-receipts\/(\d+)/);
-  if (grMatch) {
-    const stage =
-      t.includes("chờ") || t.includes("cần duyệt") || t.includes("nháp")
-        ? "draft"
-        : t.includes("từ chối") || t.includes("hủy")
-          ? "canceled"
-          : "done";
-    return `stage:gr:${grMatch[1]}:${stage}`;
-  }
-
-  const stMatch = href.match(/^\/stocktakes\/(\d+)/);
-  if (stMatch) {
-    const stage =
-      t.includes("chờ duyệt") || t.includes("gửi duyệt")
-        ? "pending"
-        : t.includes("kiểm tra lại") || t.includes("từ chối")
-          ? "recheck"
-          : "approved";
-    return `stage:st:${stMatch[1]}:${stage}`;
-  }
-
-  const medMatch = href.match(/^\/medicines\/(\d+)/);
-  if (
-    medMatch &&
-    (item.id.startsWith("rt-") ||
-      item.id.startsWith("inactive-med-") ||
-      item.id.startsWith("pending-med-"))
-  ) {
-    const stage =
-      t.includes("chờ") || t.includes("cần duyệt") || t.includes("đề xuất")
-        ? "pending"
-        : t.includes("từ chối") || t.includes("hủy đề xuất")
-          ? "rejected"
-          : t.includes("ngừng")
-            ? "inactive"
-            : t.includes("mở bán")
-              ? "active"
-              : t;
-    return `stage:med:${medMatch[1]}:${stage}`;
-  }
-
-  return `stage:id:${item.id}`;
-}
-
-function getNotificationReadSignatures(item: AppNotificationItem): string[] {
-  const entityKey = getCanonicalNotificationEntityKey(
-    item.href || "",
-    item.id
-  );
-  return [
-    item.id,
-    getNotificationStageSignature(item),
-    `canon:${entityKey}:${item.title}`,
-    `title:${item.title}`,
-  ];
-}
-
-function isNotificationRead(
-  item: AppNotificationItem,
-  readSet: Set<string>
-): boolean {
-  return getNotificationReadSignatures(item).some((sig) => readSet.has(sig));
-}
-
-function deduplicateRealtimeEvents(
-  events: RealtimeEventPayload[],
-  roles?: RoleName[]
-): RealtimeEventPayload[] {
-  const seenKeys = new Set<string>();
-  const out: RealtimeEventPayload[] = [];
-  for (const item of events) {
-    if (!shouldShowRealtimeEventInBell(item, roles)) continue;
-    const key = getCanonicalNotificationEntityKey(item.href || "", item.id);
-    if (seenKeys.has(key)) continue;
-    seenKeys.add(key);
-    out.push(item);
-  }
-  return out.slice(0, 20);
-}
-
-function mapRealtimeEventToNotification(
-  evt: RealtimeEventPayload
-): AppNotificationItem {
-  const iconByDomain: Record<string, string> = {
-    SALES: "point_of_sale",
-    GOODS_RECEIPTS: "move_to_inbox",
-    STOCKTAKES: "fact_check",
-    MEDICINES: "medication",
-    INVENTORY: "layers",
-    CUSTOMERS: "person",
-    SUPPLIERS: "local_shipping",
-    USERS: "badge",
-    PRESCRIPTIONS: "clinical_notes",
-    PROFILE: "manage_accounts",
-  };
-  const toneMap: Record<
-    RealtimeEventPayload["tone"],
-    AppNotificationItem["tone"]
-  > = {
-    success: "success",
-    info: "primary",
-    warning: "warning",
-    danger: "danger",
-  };
+function mapRealtimeEventToNotification(evt: RealtimeEventPayload): AppNotificationItem {
   return {
     id: evt.id,
-    category: evt.domain === "SALES" ? "SALE" : "TASK",
-    tone: toneMap[evt.tone] ?? "primary",
-    icon: iconByDomain[evt.domain] ?? "bolt",
+    category: "TASK",
+    tone: evt.tone === "info" ? "primary" : evt.tone,
+    icon: evt.domain === "GOODS_RECEIPTS" ? "move_to_inbox" : evt.domain === "STOCKTAKES" ? "fact_check" : "medication",
     title: evt.title,
     desc: evt.message,
-    timeLabel: formatDateTimeShort(evt.timestamp),
-    sortTimestamp: (new Date(evt.timestamp).getTime() || Date.now()) + 1_000_000,
-    href: evt.href || "/",
+    timeLabel: new Date(evt.timestamp).toLocaleString("vi-VN", {
+      timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit",
+    }),
+    sortTimestamp: Date.parse(evt.timestamp) || 0,
+    priority: evt.kind === "pending" ? 0 : 2,
+    href: evt.href,
   };
 }
 
@@ -463,6 +221,29 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const mainRef = useRef<HTMLElement | null>(null);
   const seenRealtimeIdsRef = useRef<Set<string>>(new Set());
   const prefetchedRoutesRef = useRef(false);
+  const sessionEpochRef = useRef(0);
+  const loadSequenceRef = useRef(0);
+  const snapshotVersionRef = useRef(0);
+  const activeAccountRef = useRef<number | null>(null);
+  const notificationRolesRef = useRef<RoleName[]>([]);
+  const streamRef = useRef<EventSource | null>(null);
+
+  const clearNotificationSession = useCallback(() => {
+    sessionEpochRef.current += 1;
+    loadSequenceRef.current += 1;
+    snapshotVersionRef.current += 1;
+    activeAccountRef.current = null;
+    notificationRolesRef.current = [];
+    streamRef.current?.close();
+    streamRef.current = null;
+    seenRealtimeIdsRef.current.clear();
+    setRealtimeEvents([]);
+    setNotifications([]);
+    setReadIds(new Set());
+    setBellPulse(false);
+    setNotifOpen(false);
+    setRealtimeConnected(false);
+  }, []);
 
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authStatus, setAuthStatus] = useState<
@@ -470,341 +251,103 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   >("checking");
 
   const loadSessionAndNotifications = useCallback(async () => {
+    const cachedUser = getStoredAuthUserOrNull();
     if (pathnameRef.current === "/login") {
+      clearNotificationSession();
+      setUser(null);
       setAuthStatus("unauthenticated");
       return;
     }
-
-    // Optimistic Session Hydration: Hiển thị giao diện ngay lập tức (0ms) nếu đã có phiên trong localStorage
-    const cachedUser = getStoredAuthUserOrNull();
-    if (cachedUser) {
+    if (activeAccountRef.current !== (cachedUser?.id ?? null)) {
+      clearNotificationSession();
+      setAuthStatus("checking");
+      activeAccountRef.current = cachedUser?.id ?? null;
       setUser(cachedUser);
-      setReadIds(loadReadNotificationIds(cachedUser.id));
-      setAuthStatus("authenticated");
+      setReadIds(loadReadNotificationIds(cachedUser?.id));
     }
+    const epoch = sessionEpochRef.current;
+    const sequence = ++loadSequenceRef.current;
+    const snapshotVersion = snapshotVersionRef.current;
+    let expectedAccountId = cachedUser?.id ?? null;
+    let sessionVerified = false;
+    const stillCurrent = () => epoch === sessionEpochRef.current &&
+      sequence === loadSequenceRef.current &&
+      (getStoredAuthUserOrNull()?.id ?? null) === expectedAccountId &&
+      pathnameRef.current !== "/login";
 
     try {
-      const meRes = await getMeApi();
-      const currentUser = meRes.data;
+      const { data: currentUser } = await getMeApi(true, false);
+      if (!stillCurrent()) return;
+      if (expectedAccountId !== null && currentUser.id !== expectedAccountId) return;
+      sessionVerified = true;
+      expectedAccountId = currentUser.id;
+      activeAccountRef.current = currentUser.id;
+      setStoredAuthUser(currentUser, undefined, false);
+      if (!cachedUser) setReadIds(loadReadNotificationIds(currentUser.id));
       setUser(currentUser);
-      setReadIds(loadReadNotificationIds(currentUser.id));
       setAuthStatus("authenticated");
-
-      const isManager = currentUser.roles.includes("QUAN_LY");
-      const isWarehouse = currentUser.roles.includes("QUAN_LY_KHO");
-      const isSeller = currentUser.roles.includes("BAN_THUOC");
-
-      const activityItems: AppNotificationItem[] = [];
-      const alertItems: AppNotificationItem[] = [];
-
-      // 0. Tải danh sách sự kiện thời gian thực gần nhất & danh mục thuốc từ Backend (lọc theo đúng vai trò)
-      const [rtRes, medRes] = await Promise.all([
-        getRecentRealtimeEventsApi().catch(() => null),
-        getMedicinesApi(undefined, true).catch(() => null),
-      ]);
-
-      if (rtRes?.data) {
-        setRealtimeEvents((prev) => {
-          for (const item of rtRes.data) {
-            seenRealtimeIdsRef.current.add(item.id);
-          }
-          return deduplicateRealtimeEvents(
-            [...rtRes.data, ...prev],
-            currentUser.roles
-          );
-        });
+      const events = await getRecentRealtimeEventsApi();
+      if (!stillCurrent()) return;
+      if (events.accountId !== expectedAccountId) {
+        clearNotificationSession();
+        setUser(null);
+        setAuthStatus("unauthenticated");
+        routerRef.current.replace("/login");
+        return;
       }
-
-      if (medRes?.data) {
-        for (const med of medRes.data) {
-          // Đề xuất ngừng kinh doanh / mở bán lại đang chờ Quản lý phê duyệt (Chỉ hiển thị cho Quản lý và Quản lý kho)
-          if (med.pendingStatusApproval && (isManager || isWarehouse)) {
-            const req = med.pendingStatusApproval;
-            const reqTs = new Date(req.requestedAt).getTime() || Date.now();
-            const actionLabel = req.targetIsActive ? "mở bán" : "ngừng KD";
-            activityItems.push({
-              id: `pending-med-${med.id}-${req.requestedAt}`,
-              category: "TASK",
-              tone: "warning",
-              icon: "pending_actions",
-              title: isManager
-                ? `Duyệt ${actionLabel}: ${med.name}`
-                : `Chờ duyệt ${actionLabel}: ${med.name}`,
-              desc: `${req.requestedByName} • TH${String(med.id).padStart(4, "0")} (${med.totalStock} ${med.unit})`,
-              timeLabel: formatDateTimeShort(req.requestedAt),
-              sortTimestamp: reqTs + 500_000,
-              href: `/medicines/${med.id}`,
-            });
-          } else if (!med.isActive) {
-            // Thuốc đã chính thức ngừng kinh doanh (hiển thị với mốc ưu tiên cố định để không nhảy lên đầu khi F5/run lại)
-            alertItems.push({
-              id: `inactive-med-${med.id}`,
-              category: "STOCK",
-              tone: "warning",
-              icon: "medication",
-              title: `Ngừng KD: ${med.name}`,
-              desc: `TH${String(med.id).padStart(4, "0")} • Tồn kho: ${med.totalStock} ${med.unit}`,
-              timeLabel: "Khóa bán",
-              sortTimestamp: -50000 + med.id,
-              href: `/medicines/${med.id}`,
-            });
-          }
+      if (snapshotVersion === snapshotVersionRef.current) {
+        notificationRolesRef.current = events.roles;
+        setUser({ ...currentUser, roles: events.roles });
+      }
+      const canViewAlerts = events.roles.some((role) => role === "QUAN_LY" || role === "QUAN_LY_KHO");
+      const alerts = canViewAlerts ? await getInventoryAlertsApi().catch(() => null) : null;
+      if (!stillCurrent()) return;
+      if (snapshotVersion === snapshotVersionRef.current) {
+        const items = uniqueNotificationSnapshot(events.data);
+        items.forEach((item) => seenRealtimeIdsRef.current.add(item.id));
+        setRealtimeEvents(items);
+      }
+      const summaries: AppNotificationItem[] = [];
+      if (alerts?.data && notificationRolesRef.current.some((role) => role === "QUAN_LY" || role === "QUAN_LY_KHO")) {
+        const groups = [
+          { key: "expired", rows: alerts.data.expiredBatches, title: "lô thuốc đã hết hạn", tone: "danger" as const, icon: "dangerous" },
+          { key: "near-expiry", rows: alerts.data.nearExpiryBatches, title: "lô thuốc sắp hết hạn", tone: "warning" as const, icon: "event_upcoming" },
+          { key: "low-stock", rows: alerts.data.lowStockMedicines, title: "thuốc dưới định mức tồn", tone: "warning" as const, icon: "inventory" },
+        ];
+        for (const group of groups) {
+          const ids = [...new Set(group.rows.map((row) => row.id))];
+          if (!ids.length) continue;
+          summaries.push({
+            id: inventorySummaryKey(group.key, ids), category: group.key === "low-stock" ? "STOCK" : "EXPIRY",
+            tone: group.tone, icon: group.icon, title: `Có ${ids.length} ${group.title}`,
+            desc: "", timeLabel: "", sortTimestamp: 0, priority: 1, href: "/inventory/alerts",
+          });
         }
       }
-
-      // 1. Operational workflow notifications (Stocktakes, Goods Receipts, Sales & Alerts) for Manager / Warehouse
-      if (isManager || isWarehouse) {
-        const [stRes, grRes, salesRes, alertsRes] = await Promise.all([
-          getStocktakesApi().catch(() => null),
-          getGoodsReceiptsApi().catch(() => null),
-          isManager
-            ? getSalesApi().catch(() => null)
-            : Promise.resolve(null),
-          getInventoryAlertsApi().catch(() => null),
-        ]);
-
-        if (stRes?.data) {
-          for (const st of stRes.data) {
-            const eventIso = st.completedAt ?? st.updatedAt ?? st.createdAt;
-            const eventTs = new Date(eventIso).getTime() || 0;
-            if (st.status === "CHO_DUYET") {
-              activityItems.push({
-                id: `st-pending-${st.id}-${st.updatedAt}`,
-                category: "TASK",
-                tone: "primary",
-                icon: "fact_check",
-                title: `Duyệt kiểm kho KK${String(st.id).padStart(4, "0")}`,
-                desc: `${st.creator.fullName} • ${st.items.length} lô thuốc`,
-                timeLabel: formatDateTimeShort(eventIso),
-                sortTimestamp: eventTs,
-                href: `/stocktakes/${st.id}`,
-              });
-            } else if (st.status === "KIEM_TRA_LAI") {
-              activityItems.push({
-                id: `st-recheck-${st.id}-${st.updatedAt}`,
-                category: "TASK",
-                tone: "warning",
-                icon: "sync_problem",
-                title: `Đếm lại kiểm kho KK${String(st.id).padStart(4, "0")}`,
-                desc: `${st.items.length} lô thuốc cần đối chiếu lại`,
-                timeLabel: formatDateTimeShort(eventIso),
-                sortTimestamp: eventTs,
-                href: `/stocktakes/${st.id}`,
-              });
-            } else if (st.status === "DA_DUYET") {
-              activityItems.push({
-                id: `st-approved-${st.id}-${st.completedAt ?? st.updatedAt}`,
-                category: "TASK",
-                tone: "success",
-                icon: "task_alt",
-                title: `Đã cân bằng kho KK${String(st.id).padStart(4, "0")}`,
-                desc: `${st.approver?.fullName ?? "Quản lý"} • ${st.items.length} lô thuốc`,
-                timeLabel: formatDateTimeShort(eventIso),
-                sortTimestamp: eventTs,
-                href: `/stocktakes/${st.id}`,
-              });
-            }
-          }
-        }
-
-        if (grRes?.data) {
-          for (const gr of grRes.data) {
-            const eventIso = gr.completedAt ?? gr.updatedAt ?? gr.createdAt;
-            const eventTs = new Date(eventIso).getTime() || 0;
-            if (gr.status === "NHAP") {
-              activityItems.push({
-                id: `gr-draft-${gr.id}-${gr.updatedAt}`,
-                category: "TASK",
-                tone: "warning",
-                icon: "move_to_inbox",
-                title: isManager
-                  ? `Duyệt nhập kho PN${String(gr.id).padStart(4, "0")}`
-                  : `Chờ duyệt PN${String(gr.id).padStart(4, "0")}`,
-                desc: `${formatVnd(gr.totalAmount)} • ${gr.items.length} lô • ${gr.supplier.name}`,
-                timeLabel: formatDateTimeShort(eventIso),
-                sortTimestamp: eventTs + 400_000,
-                href: `/goods-receipts/${gr.id}`,
-              });
-            } else if (gr.status === "HOAN_TAT") {
-              activityItems.push({
-                id: `gr-done-${gr.id}-${gr.completedAt ?? gr.updatedAt}`,
-                category: "TASK",
-                tone: "success",
-                icon: "inventory_2",
-                title: `Đã nhập kho PN${String(gr.id).padStart(4, "0")}`,
-                desc: `${formatVnd(gr.totalAmount)} • ${gr.items.length} lô • ${gr.supplier.name}`,
-                timeLabel: formatDateTimeShort(eventIso),
-                sortTimestamp: eventTs,
-                href: `/goods-receipts/${gr.id}`,
-              });
-            }
-          }
-        }
-
-        if (salesRes?.data) {
-          for (const inv of salesRes.data.slice(0, 6)) {
-            const eventIso = inv.completedAt ?? inv.updatedAt ?? inv.createdAt;
-            const eventTs = new Date(eventIso).getTime() || 0;
-            if (inv.status === "HOAN_TAT") {
-              activityItems.push({
-                id: `mgr-sale-done-${inv.id}-${inv.completedAt ?? inv.updatedAt}`,
-                category: "SALE",
-                tone: "success",
-                icon: "receipt_long",
-                title: `HĐ-${String(inv.id).padStart(4, "0")} • ${inv.customer?.fullName ?? "Khách lẻ"}`,
-                desc: `${formatVnd(inv.totalAmount)} • ${inv.items.length} mặt hàng`,
-                timeLabel: formatDateTimeShort(eventIso),
-                sortTimestamp: eventTs,
-                href: `/invoices/${inv.id}`,
-              });
-            }
-          }
-        }
-
-        if (alertsRes?.data) {
-          const sortedExpired = [...alertsRes.data.expiredBatches].sort(
-            (a, b) => b.daysUntilExpiry - a.daysUntilExpiry
-          );
-          for (const exp of sortedExpired) {
-            alertItems.push({
-              id: `exp-batch-${exp.id}-${exp.stockQuantity}`,
-              category: "EXPIRY",
-              tone: "danger",
-              icon: "dangerous",
-              title: `Quá hạn: ${exp.medicineName}`,
-              desc: `Lô ${exp.batchNumber} • ${exp.stockQuantity} ${exp.unit} • HSD ${formatShortDate(exp.expiryDate)}`,
-              timeLabel: `Quá ${Math.abs(exp.daysUntilExpiry)} ngày`,
-              sortTimestamp: -Math.abs(exp.daysUntilExpiry),
-              href: `/medicines/${exp.medicineId}`,
-            });
-          }
-
-          const sortedNearExpiry = [...alertsRes.data.nearExpiryBatches].sort(
-            (a, b) => a.daysUntilExpiry - b.daysUntilExpiry
-          );
-          for (const near of sortedNearExpiry) {
-            alertItems.push({
-              id: `near-batch-${near.id}-${near.stockQuantity}`,
-              category: "EXPIRY",
-              tone: "warning",
-              icon: "event_upcoming",
-              title: `Sắp hết hạn: ${near.medicineName}`,
-              desc: `Lô ${near.batchNumber} • ${near.stockQuantity} ${near.unit} • HSD ${formatShortDate(near.expiryDate)}`,
-              timeLabel: `Còn ${near.daysUntilExpiry} ngày`,
-              sortTimestamp: -near.daysUntilExpiry,
-              href: `/medicines/${near.medicineId}`,
-            });
-          }
-
-          const sortedLowStock = [...alertsRes.data.lowStockMedicines].sort(
-            (a, b) => a.sellableStock - b.sellableStock
-          );
-          for (const low of sortedLowStock) {
-            alertItems.push({
-              id: `low-med-${low.id}-${low.sellableStock}`,
-              category: "STOCK",
-              tone: low.sellableStock === 0 ? "danger" : "warning",
-              icon: "inventory",
-              title:
-                low.sellableStock === 0
-                  ? `Hết hàng: ${low.name}`
-                  : `Sắp hết: ${low.name}`,
-              desc: `Còn ${low.sellableStock} / ${low.warningThreshold} ${low.unit}`,
-              timeLabel: low.sellableStock === 0 ? "0 khả dụng" : "Dưới định mức",
-              sortTimestamp: -10000 - low.sellableStock,
-              href: `/medicines/${low.id}`,
-            });
-          }
-        }
-      }
-
-      // 2. Sales & Counter notifications for Pharmacist (BAN_THUOC)
-      if (isSeller && !isManager && !isWarehouse) {
-        const [salesRes, alertsRes] = await Promise.all([
-          getSalesApi().catch(() => null),
-          getInventoryAlertsApi().catch(() => null),
-        ]);
-
-        if (salesRes?.data) {
-          for (const inv of salesRes.data.slice(0, 6)) {
-            const eventIso = inv.completedAt ?? inv.updatedAt ?? inv.createdAt;
-            const eventTs = new Date(eventIso).getTime() || 0;
-            if (inv.status === "HOAN_TAT") {
-              activityItems.push({
-                id: `sale-done-${inv.id}-${inv.completedAt ?? inv.updatedAt}`,
-                category: "SALE",
-                tone: "success",
-                icon: "receipt_long",
-                title: `HĐ-${String(inv.id).padStart(4, "0")} • ${inv.customer?.fullName ?? "Khách lẻ"}`,
-                desc: `${formatVnd(inv.totalAmount)} • ${inv.items.length} mặt hàng`,
-                timeLabel: formatDateTimeShort(eventIso),
-                sortTimestamp: eventTs,
-                href: `/invoices/${inv.id}`,
-              });
-            }
-          }
-        }
-
-        if (alertsRes?.data) {
-          for (const low of alertsRes.data.lowStockMedicines.slice(0, 4)) {
-            alertItems.push({
-              id: `seller-low-${low.id}-${low.sellableStock}`,
-              category: "STOCK",
-              tone: low.sellableStock === 0 ? "danger" : "warning",
-              icon: "inventory",
-              title:
-                low.sellableStock === 0
-                  ? `Hết hàng: ${low.name}`
-                  : `Sắp hết: ${low.name}`,
-              desc: `Còn ${low.sellableStock} / ${low.warningThreshold} ${low.unit}`,
-              timeLabel: low.sellableStock === 0 ? "0 khả dụng" : "Dưới định mức",
-              sortTimestamp: -10000 - low.sellableStock,
-              href: `/medicines/${low.id}`,
-            });
-          }
-
-          const sortedNearExpiry = [...alertsRes.data.nearExpiryBatches]
-            .sort((a, b) => a.daysUntilExpiry - b.daysUntilExpiry)
-            .slice(0, 4);
-          for (const near of sortedNearExpiry) {
-            alertItems.push({
-              id: `seller-near-${near.id}-${near.stockQuantity}`,
-              category: "EXPIRY",
-              tone: "warning",
-              icon: "schedule",
-              title: `Sắp hết hạn: ${near.medicineName}`,
-              desc: `Lô ${near.batchNumber} • ${near.stockQuantity} ${near.unit} • HSD ${formatShortDate(near.expiryDate)}`,
-              timeLabel: `Còn ${near.daysUntilExpiry} ngày`,
-              sortTimestamp: -near.daysUntilExpiry,
-              href: `/medicines/${near.medicineId}`,
-            });
-          }
-        }
-      }
-
-      // Xếp thông báo theo ngày gần nhất lên trên cùng
-      activityItems.sort((a, b) => b.sortTimestamp - a.sortTimestamp);
-      alertItems.sort((a, b) => b.sortTimestamp - a.sortTimestamp);
-
-      setNotifications([...activityItems, ...alertItems]);
+      setNotifications(summaries);
     } catch {
-      setUser(null);
-      setNotifications([]);
-      setAuthStatus("unauthenticated");
-      if (pathnameRef.current !== "/login") {
+      if (!stillCurrent()) return;
+      if (!sessionVerified) {
+        clearNotificationSession();
+        setUser(null);
+        setAuthStatus("unauthenticated");
         routerRef.current.replace("/login");
       }
+      // Authentication errors are handled by the API client's auth-expired event.
+      // On a transient failure, keep the last valid snapshot instead of inventing data.
     }
-  }, []);
+  }, [clearNotificationSession]);
 
   // Chạy duy nhất khi pathname thay đổi (ví dụ vừa đăng nhập xong chuyển từ /login vào hệ thống)
   useEffect(() => {
     if (pathname === "/login") {
+      clearNotificationSession();
+      setUser(null);
       setAuthStatus((prev) => (prev === "unauthenticated" ? prev : "unauthenticated"));
       return;
     }
     void loadSessionAndNotifications();
-  }, [pathname, loadSessionAndNotifications]);
+  }, [pathname, loadSessionAndNotifications, clearNotificationSession]);
 
   // Prefetch các route chính ngay sau khi xác thực để chuyển trang 0ms
   useEffect(() => {
@@ -839,7 +382,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     const handleSync = () => {
       void loadSessionAndNotifications();
     };
+    const handleAuthChanged = () => {
+      clearNotificationSession();
+      setUser(null);
+      setAuthStatus("checking");
+      void loadSessionAndNotifications();
+    };
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === null || event.key === "pharmacy_auth_session_v1" || event.key === "pharmacy_jwt_token") {
+        handleAuthChanged();
+      } else if (activeAccountRef.current !== null && event.key === notificationReadKey(activeAccountRef.current)) {
+        setReadIds(loadReadNotificationIds(activeAccountRef.current));
+      }
+    };
     const handleExpired = () => {
+      clearNotificationSession();
       setUser(null);
       setNotifications([]);
       setAuthStatus((prev) => (prev === "unauthenticated" ? prev : "unauthenticated"));
@@ -855,7 +412,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     };
 
     window.addEventListener("pharmacy-db-updated", handleSync);
-    window.addEventListener("pharmacy-auth-updated", handleSync);
+    window.addEventListener("pharmacy-auth-updated", handleAuthChanged);
+    window.addEventListener("storage", handleStorage);
     window.addEventListener("pharmacy-auth-expired", handleExpired);
     document.addEventListener("visibilitychange", handleVisibility);
 
@@ -877,103 +435,87 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
     return () => {
       window.removeEventListener("pharmacy-db-updated", handleSync);
-      window.removeEventListener("pharmacy-auth-updated", handleSync);
+      window.removeEventListener("pharmacy-auth-updated", handleAuthChanged);
+      window.removeEventListener("storage", handleStorage);
       window.removeEventListener("pharmacy-auth-expired", handleExpired);
       document.removeEventListener("visibilitychange", handleVisibility);
       if (bc) {
         bc.close();
       }
     };
-  }, [loadSessionAndNotifications]);
+  }, [loadSessionAndNotifications, clearNotificationSession]);
 
-  // Kết nối Server-Sent Events (SSE) thời gian thực tới Backend
+  const notificationAccountId = user?.id;
+  // The server sends a recipient-filtered snapshot and a separate, minimal sync hint.
   useEffect(() => {
-    if (authStatus !== "authenticated" || pathname === "/login") {
-      setRealtimeConnected(false);
-      return;
-    }
-
-    let es: EventSource | null = null;
+    if (authStatus !== "authenticated" || pathname === "/login" || notificationAccountId == null) return;
+    const epoch = sessionEpochRef.current;
+    const accountId = notificationAccountId;
+    let disposed = false;
     let pulseTimer: number | null = null;
-
-    try {
-      es = new EventSource(getRealtimeStreamUrl(), { withCredentials: true });
-
-      es.onopen = () => {
-        setRealtimeConnected(true);
-      };
-
-      es.onerror = () => {
-        setRealtimeConnected(false);
-      };
-
-      es.addEventListener("pharmacy-event", (rawEvent: MessageEvent) => {
-        try {
-          const evt = JSON.parse(rawEvent.data) as RealtimeEventPayload;
-          if (!evt || !evt.id) return;
-          if (seenRealtimeIdsRef.current.has(evt.id)) return;
-          seenRealtimeIdsRef.current.add(evt.id);
-
-          const currentUser = getStoredAuthUserOrNull();
-          const isRelevantForRole = shouldShowRealtimeEventInBell(
-            evt,
-            currentUser?.roles
-          );
-
-          // Đưa sự kiện mới lên đầu danh sách thông báo thời gian thực (khử trùng & lọc đúng vai trò)
-          if (isRelevantForRole) {
-            setRealtimeEvents((prev) =>
-              deduplicateRealtimeEvents(
-                [evt, ...prev.filter((x) => x.id !== evt.id)],
-                currentUser?.roles
-              )
-            );
-
-            // Hiệu ứng rung nhẹ chuông thông báo
-            setBellPulse(true);
-            if (pulseTimer) window.clearTimeout(pulseTimer);
-            pulseTimer = window.setTimeout(() => setBellPulse(false), 1800);
-          }
-
-          // Xóa cache GET và kích hoạt cập nhật ngầm toàn bộ màn hình đang mở
-          clearApiGetCache();
-          if (evt.domain === "USERS" || evt.domain === "PROFILE") {
-            void getMeApi(true).catch(() => null);
-          }
-          window.dispatchEvent(new Event("pharmacy-db-updated"));
-
-          // Hiển thị Toast thời gian thực nếu thao tác đến từ nhân viên/tab khác VÀ thuộc phạm vi vai trò
-          const isFromAnotherTabOrUser =
-            Date.now() - getLastLocalMutationTs() > 1800 ||
-            (evt.actorId !== null &&
-              currentUser !== null &&
-              evt.actorId !== currentUser.id);
-
-          if (isRelevantForRole && isFromAnotherTabOrUser) {
-            const toastTitle = evt.title;
-            if (evt.tone === "success") {
-              notify.success(evt.message, toastTitle);
-            } else if (evt.tone === "warning") {
-              notify.warning(evt.message, toastTitle);
-            } else if (evt.tone === "danger") {
-              notify.error(evt.message, toastTitle);
-            } else {
-              notify.info(evt.message, toastTitle);
-            }
-          }
-        } catch {
-          // ignore parse error
+    const isCurrent = () => !disposed && epoch === sessionEpochRef.current &&
+      activeAccountRef.current === accountId && getStoredAuthUserOrNull()?.id === accountId;
+    const es = new EventSource(getRealtimeStreamUrl(), { withCredentials: true });
+    streamRef.current = es;
+    es.onopen = () => { if (isCurrent()) setRealtimeConnected(true); };
+    es.onerror = () => { if (isCurrent()) setRealtimeConnected(false); };
+    es.addEventListener("session-expired", () => {
+      if (!isCurrent()) return;
+      es.close();
+      clearNotificationSession();
+      setUser(null);
+      setAuthStatus("unauthenticated");
+      routerRef.current.replace("/login");
+    });
+    es.addEventListener("notifications", (rawEvent: MessageEvent) => {
+      if (!isCurrent()) return;
+      try {
+        const snapshot = JSON.parse(rawEvent.data) as {
+          items: RealtimeEventPayload[]; syncDomain: string | null; changedHref: string | null;
+          accountId: number; roles: RoleName[];
+        };
+        if (snapshot.accountId !== accountId) {
+          es.close();
+          clearNotificationSession();
+          setUser(null);
+          setAuthStatus("unauthenticated");
+          routerRef.current.replace("/login");
+          return;
         }
-      });
-    } catch {
-      setRealtimeConnected(false);
-    }
-
+        if (!Array.isArray(snapshot.items)) return;
+        notificationRolesRef.current = snapshot.roles;
+        if (!snapshot.roles.some((role) => role === "QUAN_LY" || role === "QUAN_LY_KHO")) setNotifications([]);
+        setUser((current) => current?.id === accountId ? { ...current, roles: snapshot.roles } : current);
+        const items = uniqueNotificationSnapshot(snapshot.items);
+        const read = loadReadNotificationIds(accountId);
+        const fresh = items.filter((item) => !seenRealtimeIdsRef.current.has(item.id) &&
+          !read.has(item.id) && item.href === snapshot.changedHref);
+        items.forEach((item) => seenRealtimeIdsRef.current.add(item.id));
+        snapshotVersionRef.current += 1;
+        setRealtimeEvents(items);
+        if (fresh.length) {
+          setBellPulse(true);
+          if (pulseTimer) window.clearTimeout(pulseTimer);
+          pulseTimer = window.setTimeout(() => { if (isCurrent()) setBellPulse(false); }, 1800);
+          const latest = fresh[0];
+          if (latest.tone === "success") notify.success(latest.message || latest.title, latest.message ? latest.title : undefined);
+          else notify.info(latest.message || latest.title, latest.message ? latest.title : undefined);
+        }
+        if (snapshot.syncDomain) {
+          clearApiGetCache();
+          window.dispatchEvent(new Event("pharmacy-db-updated"));
+        }
+      } catch {
+        // Ignore malformed transport messages.
+      }
+    });
     return () => {
+      disposed = true;
+      es.close();
+      if (streamRef.current === es) streamRef.current = null;
       if (pulseTimer) window.clearTimeout(pulseTimer);
-      if (es) es.close();
     };
-  }, [authStatus, pathname]);
+  }, [authStatus, pathname, notificationAccountId, clearNotificationSession]);
 
   useEffect(() => {
     setOpenDropdown(null);
@@ -992,24 +534,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, []);
 
   const allNotifications = useMemo(() => {
-    const activeRoles = user?.roles ?? getStoredAuthUserOrNull()?.roles ?? [];
-    const rtMapped = realtimeEvents
-      .filter((evt) => shouldShowRealtimeEventInBell(evt, activeRoles))
-      .map(mapRealtimeEventToNotification);
-    const seenEntityKeys = new Set<string>();
-    const combined: AppNotificationItem[] = [];
-
-    for (const item of [...rtMapped, ...notifications]) {
-      const entityKey = getCanonicalNotificationEntityKey(
-        item.href || "",
-        item.id
-      );
-      if (seenEntityKeys.has(entityKey)) continue;
-      seenEntityKeys.add(entityKey);
-      combined.push(item);
-    }
-    return combined;
-  }, [realtimeEvents, notifications, user?.roles]);
+    return uniqueNotificationSnapshot([
+      ...realtimeEvents.map(mapRealtimeEventToNotification), ...notifications,
+    ]).sort((a, b) => a.priority - b.priority || b.sortTimestamp - a.sortTimestamp);
+  }, [realtimeEvents, notifications]);
 
   const unreadCount = useMemo(
     () => allNotifications.filter((n) => !isNotificationRead(n, readIds)).length,
@@ -1027,9 +555,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const handleMarkAsRead = (item: AppNotificationItem) => {
     setReadIds((prev) => {
       const next = new Set(prev);
-      for (const sig of getNotificationReadSignatures(item)) {
-        next.add(sig);
-      }
+      next.add(item.id);
       saveReadNotificationIds(next, user?.id);
       return next;
     });
@@ -1039,9 +565,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setReadIds((prev) => {
       const next = new Set(prev);
       for (const n of allNotifications) {
-        for (const sig of getNotificationReadSignatures(n)) {
-          next.add(sig);
-        }
+        next.add(n.id);
       }
       saveReadNotificationIds(next, user?.id);
       return next;
@@ -1343,6 +867,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     (href !== "/inventory" && pathname.startsWith(`${href}/`));
 
   async function handleLogout() {
+    clearNotificationSession();
     await logoutApi();
     setUser(null);
     setAuthStatus("unauthenticated");
@@ -1656,9 +1181,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                                   )}
                                 </div>
                               </div>
-                              <p className="text-[11.5px] text-[#5c7a86] mt-0.5 truncate">
-                                {item.desc}
-                              </p>
+                              {item.desc && (
+                                <p className="text-[11.5px] text-[#5c7a86] mt-0.5 truncate">{item.desc}</p>
+                              )}
                             </div>
                           </div>
                         );

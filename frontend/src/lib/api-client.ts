@@ -487,8 +487,7 @@ export interface RealtimeEventPayload {
   message: string;
   href: string;
   tone: 'success' | 'info' | 'warning' | 'danger';
-  actorId: number | null;
-  actorName: string | null;
+  kind: 'pending' | 'result';
 }
 
 // ============================================================================
@@ -743,7 +742,7 @@ async function performRequest<T>(
     : null;
 
   if (res.status === 401 && path !== '/auth/login') {
-    clearStoredAuthSession(true);
+    if (jwt === getStoredJwtToken()) clearStoredAuthSession(true);
     throw new Error(extractErrorMessage(body, 401));
   }
 
@@ -811,8 +810,10 @@ export function getRealtimeStreamUrl(): string {
 
 export async function getRecentRealtimeEventsApi(): Promise<{
   data: RealtimeEventPayload[];
+  accountId: number;
+  roles: RoleName[];
 }> {
-  return performRequest<{ data: RealtimeEventPayload[] }>('/realtime/recent');
+  return performRequest<{ data: RealtimeEventPayload[]; accountId: number; roles: RoleName[] }>('/realtime/recent');
 }
 
 // ============================================================================
@@ -855,13 +856,13 @@ export async function logoutApi(): Promise<void> {
   }
 }
 
-export async function getMeApi(forceFresh = false): Promise<{ data: AuthUser }> {
+export async function getMeApi(forceFresh = false, persistSession = true): Promise<{ data: AuthUser }> {
   if (forceFresh) {
     const user = getStoredAuthUserOrNull();
     apiGetCache.delete(`${user?.id ?? 'anon'}:/auth/me`);
   }
   const res = await apiRequest<{ data: AuthUser }>('/auth/me');
-  setStoredAuthUser(res.data, undefined, false);
+  if (persistSession) setStoredAuthUser(res.data, undefined, false);
   return res;
 }
 
