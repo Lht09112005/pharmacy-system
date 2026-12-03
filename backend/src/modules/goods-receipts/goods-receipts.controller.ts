@@ -54,9 +54,10 @@ export class GoodsReceiptsController {
   @Roles('QUAN_LY_KHO', 'QUAN_LY')
   update(
     @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() user: AuthenticatedUser,
     @Body() payload: UpdateGoodsReceiptPayload,
   ) {
-    return this.goodsReceiptsService.update(id, payload);
+    return this.goodsReceiptsService.update(id, user.staffId, payload);
   }
 
   @Post(':id/confirm')

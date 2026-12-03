@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
   Optional,
@@ -379,33 +380,36 @@ export class GoodsReceiptsService {
     return { data: this.formatReceipt(created) };
   }
 
-  async update(id: number, payload: UpdateGoodsReceiptPayload) {
-    const existing = await this.prisma.goodsReceipt.findUnique({ where: { id } });
-    if (!existing) {
-      throw new NotFoundException(`Không tìm thấy phiếu nhập #${id}.`);
-    }
-    if (existing.status !== 'NHAP') {
-      throw new ConflictException(
-        'Chỉ được chỉnh sửa phiếu nhập đang ở trạng thái NHAP.',
-      );
-    }
+  async update(id: number, staffId: number, payload: UpdateGoodsReceiptPayload) {
+    const updated = await this.prisma.runInSerializableTx(async (tx) => {
+      const existing = await tx.goodsReceipt.findUnique({ where: { id } });
+      if (!existing) {
+        throw new NotFoundException(`Không tìm thấy phiếu nhập #${id}.`);
+      }
+      if (existing.staffId !== staffId) {
+        throw new ForbiddenException('Chỉ người lập phiếu mới được chỉnh sửa phiếu nhập.');
+      }
+      if (existing.status !== 'NHAP') {
+        throw new ConflictException(
+          'Chỉ được chỉnh sửa phiếu nhập đang ở trạng thái NHAP.',
+        );
+      }
 
-    const targetSupplierId = payload.supplierId
-      ? Number(payload.supplierId)
-      : existing.supplierId;
-    await this.validateActiveSupplier(this.prisma, targetSupplierId);
+      const targetSupplierId = payload.supplierId
+        ? Number(payload.supplierId)
+        : existing.supplierId;
+      await this.validateActiveSupplier(tx, targetSupplierId);
 
-    const normalizedItems = payload.items
-      ? await this.resolveAndNormalizeItems(this.prisma, payload.items)
-      : undefined;
-    const totalAmount = normalizedItems
-      ? normalizedItems.reduce(
-          (sum, item) => sum.add(item.unitPrice.mul(item.quantity)),
-          new Prisma.Decimal(0),
-        )
-      : undefined;
+      const normalizedItems = payload.items
+        ? await this.resolveAndNormalizeItems(tx, payload.items)
+        : undefined;
+      const totalAmount = normalizedItems
+        ? normalizedItems.reduce(
+            (sum, item) => sum.add(item.unitPrice.mul(item.quantity)),
+            new Prisma.Decimal(0),
+          )
+        : undefined;
 
-    const updated = await this.prisma.$transaction(async (tx) => {
       if (normalizedItems) {
         await tx.goodsReceiptItem.deleteMany({ where: { receiptId: id } });
       }
