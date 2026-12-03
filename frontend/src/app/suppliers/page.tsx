@@ -95,6 +95,9 @@ export default function SuppliersPage() {
   }, [loadData]);
 
   const canManageSuppliers = roles.includes("QUAN_LY");
+  const canCreateSuppliers = canManageSuppliers;
+  const canSubmitSupplier =
+    editingId !== null ? canManageSuppliers : canCreateSuppliers;
   const canImport = roles.includes("QUAN_LY_KHO");
 
   const filteredSuppliers = useMemo(() => {
@@ -120,7 +123,7 @@ export default function SuppliersPage() {
   );
 
   function openCreateModal() {
-    if (!canManageSuppliers) return;
+    if (!canCreateSuppliers) return;
     setEditingId(null);
     setName("");
     setPhone("");
@@ -153,7 +156,7 @@ export default function SuppliersPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!canManageSuppliers) return;
+    if (!canSubmitSupplier) return;
     if (!name.trim()) {
       setFormError("Tên nhà cung cấp dược là bắt buộc.");
       return;
@@ -252,7 +255,7 @@ export default function SuppliersPage() {
       <div className="kv-header-actions">
         <div className="flex flex-wrap items-center gap-3 flex-1 min-w-[280px]">
           <h1 className="kv-heading-page">Nhà cung cấp</h1>
-          {!canManageSuppliers && (
+          {!canCreateSuppliers && (
             <span className="kv-badge kv-badge-gray">Chế độ tra cứu</span>
           )}
 
@@ -283,7 +286,7 @@ export default function SuppliersPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {canManageSuppliers && (
+          {canCreateSuppliers && (
             <button
               type="button"
               onClick={openCreateModal}
@@ -322,7 +325,7 @@ export default function SuppliersPage() {
       {/* ====================================================================
           MODAL FORM: CREATE / EDIT SUPPLIER
          ==================================================================== */}
-      {canManageSuppliers && showModal && (
+      {canSubmitSupplier && showModal && (
         <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
           <div className="bg-white rounded-lg border border-[#e2e8f0] shadow-2xl w-full max-w-[520px] overflow-hidden">
             <div className="px-5 py-3.5 bg-[#f4f8fe] border-b border-[#dce8fa] flex items-center justify-between">

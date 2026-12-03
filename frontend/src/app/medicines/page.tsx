@@ -518,6 +518,7 @@ export default function MedicinesPage() {
   }
 
   async function handleQuickCreateSupplier() {
+    if (!roles.includes("QUAN_LY")) return;
     const trimmed = newSupplierName.trim();
     if (!trimmed) return;
     try {
@@ -1222,13 +1223,15 @@ export default function MedicinesPage() {
                       <label className="text-[12.5px] font-medium text-[#14171a]">
                         Nhà cung cấp
                       </label>
-                      <button
-                        type="button"
-                        onClick={() => setShowNewSupplierBox((prev) => !prev)}
-                        className="text-[12.5px] font-semibold text-[#086880] hover:underline cursor-pointer"
-                      >
-                        {showNewSupplierBox ? "Đóng" : "Tạo mới"}
-                      </button>
+                      {roles.includes("QUAN_LY") && (
+                        <button
+                          type="button"
+                          onClick={() => setShowNewSupplierBox((prev) => !prev)}
+                          className="text-[12.5px] font-semibold text-[#086880] hover:underline cursor-pointer"
+                        >
+                          {showNewSupplierBox ? "Đóng" : "Tạo mới"}
+                        </button>
+                      )}
                     </div>
                     <select
                       value={selectedSupplierId}
@@ -1250,7 +1253,7 @@ export default function MedicinesPage() {
                   </div>
 
                   {/* Khung tạo nhanh Nhà cung cấp (nếu bấm Tạo mới) */}
-                  {showNewSupplierBox && (
+                  {roles.includes("QUAN_LY") && showNewSupplierBox && (
                     <div className="sm:col-span-2 p-3 rounded-lg bg-[#e8f6f8] border border-[#bce3ea]">
                       <div className="text-[12px] font-semibold text-[#004860] mb-2">
                         Thêm nhanh Nhà cung cấp mới vào danh sách
