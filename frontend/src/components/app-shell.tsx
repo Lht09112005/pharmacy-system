@@ -440,9 +440,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const pathnameRef = useRef(pathname);
-  pathnameRef.current = pathname;
   const routerRef = useRef(router);
-  routerRef.current = router;
+  useEffect(() => {
+    pathnameRef.current = pathname;
+    routerRef.current = router;
+  }, [pathname, router]);
 
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
   const [notifOpen, setNotifOpen] = useState(false);

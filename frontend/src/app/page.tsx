@@ -474,8 +474,9 @@ export default function DashboardPage() {
     [invoices]
   );
 
+  const [nowMs] = useState(() => Date.now());
+
   const referenceAnchorMs = useMemo(() => {
-    const nowMs = Date.now();
     if (completedInvoices.length === 0) return nowMs;
     const currentMonthPrefix = getVnOffsetDateKey(0, nowMs).slice(0, 7);
     const hasCurrentMonthInvoice = completedInvoices.some((inv) =>
@@ -493,7 +494,7 @@ export default function DashboardPage() {
       }
     }
     return latestMs > 0 ? latestMs : nowMs;
-  }, [completedInvoices]);
+  }, [completedInvoices, nowMs]);
 
   // ============================================================================
   // DỮ LIỆU BÁN HÀNG CA / NGÀY GIAO DỊCH GẦN NHẤT (Asia/Ho_Chi_Minh)

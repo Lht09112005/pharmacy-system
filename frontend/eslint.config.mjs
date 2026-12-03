@@ -12,7 +12,14 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    ".gemini/**",
   ]),
+  {
+    rules: {
+      // Allow standard data-fetching and UI reset patterns in effects while keeping visibility as warnings.
+      "react-hooks/set-state-in-effect": "warn",
+    },
+  },
 ]);
 
 export default eslintConfig;

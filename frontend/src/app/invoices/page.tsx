@@ -95,11 +95,11 @@ function getInvoicePurchaseBreakdown(inv: InvoiceRecord): {
   hasRetail: boolean;
 } {
   const hasPharmacistRx = Boolean(getPrescribingPharmacistName(inv));
-  if (!hasPharmacistRx && (!inv.prescription || inv.prescription.items.length === 0)) {
+  const rxItems = inv.prescription?.items ?? [];
+  if (!hasPharmacistRx && rxItems.length === 0) {
     return { hasRx: false, hasRetail: true };
   }
 
-  const rxItems = inv.prescription?.items ?? [];
   let hasRx = false;
   let hasRetail = false;
 
