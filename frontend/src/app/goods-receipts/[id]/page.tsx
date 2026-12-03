@@ -100,7 +100,9 @@ export default function GoodsReceiptDetailPage() {
     text: string;
   } | null>(null);
 
-  const [canEditReceipt, setCanEditReceipt] = useState(false);
+  const [canManageReceipt, setCanManageReceipt] = useState(false);
+  const [currentStaffId, setCurrentStaffId] = useState<number | null>(null);
+  const canEditReceipt = canManageReceipt && currentStaffId === receipt?.staffId;
   const [isManager, setIsManager] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
@@ -162,7 +164,8 @@ export default function GoodsReceiptDetailPage() {
     const syncRole = () => {
       const u = getStoredAuthUser();
       setIsManager(u.roles.includes("QUAN_LY"));
-      setCanEditReceipt(
+      setCurrentStaffId(u.staffId);
+      setCanManageReceipt(
         u.roles.includes("QUAN_LY_KHO") || u.roles.includes("QUAN_LY")
       );
     };
@@ -199,7 +202,7 @@ export default function GoodsReceiptDetailPage() {
 
   async function handleSaveDraftChanges(e?: React.FormEvent) {
     if (e) e.preventDefault();
-    if (!receipt) return;
+    if (!receipt || receipt.status !== "NHAP" || !canEditReceipt) return;
     setSubmitting(true);
     try {
       const res = await updateGoodsReceiptApi(receipt.id, {
@@ -925,7 +928,7 @@ export default function GoodsReceiptDetailPage() {
           </div>
 
           <div className="flex flex-col gap-2 pt-4 border-t border-[#e2e8f0] mt-4">
-            {isDraft && canEditReceipt ? (
+            {isDraft && canManageReceipt ? (
               <>
                 {isManager ? (
                   <button
@@ -945,17 +948,19 @@ export default function GoodsReceiptDetailPage() {
                   </div>
                 )}
                 <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    disabled={submitting}
-                    onClick={() => handleSaveDraftChanges()}
-                    className="kv-btn kv-btn-primary w-full"
-                  >
-                    <span className="material-symbols-outlined text-[16px]">
-                      save
-                    </span>
-                    <span>Lưu cập nhật</span>
-                  </button>
+                  {canEditReceipt && (
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => handleSaveDraftChanges()}
+                      className="kv-btn kv-btn-primary w-full"
+                    >
+                      <span className="material-symbols-outlined text-[16px]">
+                        save
+                      </span>
+                      <span>Lưu cập nhật</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     disabled={submitting}
