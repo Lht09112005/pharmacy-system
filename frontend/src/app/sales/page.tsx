@@ -2238,24 +2238,9 @@ export default function SalesPosPage() {
                             {index + 1}
                           </span>
                           <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="text-[13.5px] font-bold text-[#0f172a]">
-                                {medicine.name}
-                              </span>
-                              <select
-                                value={line.mode}
-                                onChange={(e) =>
-                                  handleUpdateLineSchedule(line.lineId, {
-                                    mode: e.target.value as "PRESCRIBED" | "RETAIL",
-                                  })
-                                }
-                                aria-label="Chọn cách tính số lượng (Theo ngày dùng hoặc Theo số lượng)"
-                                className="input-standard !h-[26px] !px-2 text-[11.5px] font-semibold text-[#086880] bg-[#e8f6f8]/60 border-[#bce3ea] cursor-pointer"
-                              >
-                                <option value="PRESCRIBED">Theo ngày dùng</option>
-                                <option value="RETAIL">Theo số lượng</option>
-                              </select>
-                            </div>
+                            <span className="text-[13.5px] font-bold text-[#0f172a]">
+                              {medicine.name}
+                            </span>
                           </div>
                         </div>
 
@@ -2342,24 +2327,187 @@ export default function SalesPosPage() {
                         </div>
                       </div>
 
-                      {line.mode === "PRESCRIBED" && (
-                        <div className="px-2.5 py-1.5 rounded-lg bg-[#f8fafc] border border-[#e2e8f0] flex flex-wrap items-center justify-between gap-2 text-[12px]">
-                          <div className="flex flex-wrap items-center gap-1.5">
+                      <div className="px-2.5 py-1.5 rounded-lg bg-[#f8fafc] border border-[#e2e8f0] flex flex-wrap items-center justify-between gap-2 text-[12px]">
+                        {line.mode === "PRESCRIBED" ? (
+                          <>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <select
+                                value={`${line.timesPerDay}-${line.dosePerTime}`}
+                                onChange={(e) => {
+                                  if (e.target.value === "RETAIL") {
+                                    handleUpdateLineSchedule(line.lineId, {
+                                      mode: "RETAIL",
+                                    });
+                                    return;
+                                  }
+                                  const [t, d] = e.target.value
+                                    .split("-")
+                                    .map(Number);
+                                  if (t && d) {
+                                    handleUpdateLineSchedule(line.lineId, {
+                                      mode: "PRESCRIBED",
+                                      timesPerDay: t,
+                                      dosePerTime: d,
+                                    });
+                                  }
+                                }}
+                                aria-label="Chọn cách dùng (theo liều hoặc dùng khi cần)"
+                                className="input-standard !h-7 !px-2 text-[12px] font-semibold text-[#086880] bg-white cursor-pointer"
+                              >
+                                {QUICK_DOSE_PRESETS.map((p) => (
+                                  <option
+                                    key={p.label}
+                                    value={`${p.timesPerDay}-${p.dosePerTime}`}
+                                  >
+                                    {p.label}
+                                  </option>
+                                ))}
+                                {!QUICK_DOSE_PRESETS.some(
+                                  (p) =>
+                                    p.timesPerDay === line.timesPerDay &&
+                                    p.dosePerTime === line.dosePerTime
+                                ) && (
+                                  <option
+                                    value={`${line.timesPerDay}-${line.dosePerTime}`}
+                                  >
+                                    Ngày {line.timesPerDay} lần ×{" "}
+                                    {line.dosePerTime}
+                                  </option>
+                                )}
+                                <option value="RETAIL">
+                                  Không chia liều
+                                </option>
+                              </select>
+
+                              <span className="text-[#64748b]">·</span>
+                              <span className="text-[#334155]">Ngày</span>
+                              <input
+                                type="number"
+                                min={1}
+                                max={6}
+                                value={line.timesPerDay}
+                                onChange={(e) =>
+                                  handleUpdateLineSchedule(line.lineId, {
+                                    timesPerDay: Math.max(
+                                      1,
+                                      Number(e.target.value) || 1
+                                    ),
+                                  })
+                                }
+                                aria-label="Số lần uống mỗi ngày"
+                                className="input-standard !h-7 w-11 !px-1 text-center font-bold bg-white tabular-nums"
+                              />
+                              <span className="text-[#334155]">lần ×</span>
+                              <input
+                                type="number"
+                                min={1}
+                                max={20}
+                                value={line.dosePerTime}
+                                onChange={(e) =>
+                                  handleUpdateLineSchedule(line.lineId, {
+                                    dosePerTime: Math.max(
+                                      1,
+                                      Number(e.target.value) || 1
+                                    ),
+                                  })
+                                }
+                                aria-label="Liều mỗi lần"
+                                className="input-standard !h-7 w-11 !px-1 text-center font-bold bg-white tabular-nums"
+                              />
+                              {isContainerUnit(medicine.unit) ? (
+                                <select
+                                  value={line.doseUnit}
+                                  onChange={(e) =>
+                                    handleUpdateLineSchedule(line.lineId, {
+                                      doseUnit: e.target.value,
+                                    })
+                                  }
+                                  aria-label="Đơn vị liều dùng"
+                                  className="input-standard !h-7 !px-1.5 text-[12px] font-semibold bg-white"
+                                >
+                                  {DOSE_UNIT_OPTIONS.map((u) => (
+                                    <option key={u} value={u}>
+                                      {u}
+                                    </option>
+                                  ))}
+                                </select>
+                              ) : (
+                                <span className="text-[#334155] font-medium">
+                                  {line.doseUnit}
+                                </span>
+                              )}
+
+                              <span className="text-[#64748b]">·</span>
+                              <span className="text-[#334155]">Trong</span>
+                              <select
+                                value={String(line.days)}
+                                onChange={(e) =>
+                                  handleUpdateLineSchedule(line.lineId, {
+                                    days: Number(e.target.value) || 1,
+                                  })
+                                }
+                                aria-label="Số ngày dùng"
+                                className="input-standard !h-7 !px-2 text-[12px] font-bold bg-white tabular-nums cursor-pointer"
+                              >
+                                {Array.from(
+                                  new Set([
+                                    1,
+                                    2,
+                                    3,
+                                    5,
+                                    7,
+                                    10,
+                                    14,
+                                    21,
+                                    30,
+                                    line.days,
+                                  ])
+                                )
+                                  .sort((a, b) => a - b)
+                                  .map((d) => (
+                                    <option key={d} value={String(d)}>
+                                      {d} ngày
+                                    </option>
+                                  ))}
+                              </select>
+                            </div>
+
                             <select
-                              value={`${line.timesPerDay}-${line.dosePerTime}`}
+                              value={line.timing}
+                              onChange={(e) =>
+                                handleUpdateLineSchedule(line.lineId, {
+                                  timing: e.target.value,
+                                })
+                              }
+                              aria-label="Thời điểm uống"
+                              className="input-standard !h-7 !px-2 text-[12px] font-medium bg-white"
+                            >
+                              {TIMING_OPTIONS.map((opt) => (
+                                <option key={opt} value={opt}>
+                                  {opt}
+                                </option>
+                              ))}
+                            </select>
+                          </>
+                        ) : (
+                          <div className="flex flex-wrap items-center gap-2 w-full">
+                            <select
+                              value="RETAIL"
                               onChange={(e) => {
+                                if (e.target.value === "RETAIL") return;
                                 const [t, d] = e.target.value
                                   .split("-")
                                   .map(Number);
                                 if (t && d) {
                                   handleUpdateLineSchedule(line.lineId, {
+                                    mode: "PRESCRIBED",
                                     timesPerDay: t,
                                     dosePerTime: d,
                                   });
                                 }
                               }}
-                              aria-label="Chọn mẫu liều nhanh"
-                              className="input-standard !h-7 !px-2 text-[12px] font-semibold text-[#086880] bg-white"
+                              aria-label="Chọn cách dùng (theo liều hoặc dùng khi cần)"
+                              className="input-standard !h-7 !px-2 text-[12px] font-semibold text-[#086880] bg-white cursor-pointer"
                             >
                               {QUICK_DOSE_PRESETS.map((p) => (
                                 <option
@@ -2369,104 +2517,26 @@ export default function SalesPosPage() {
                                   {p.label}
                                 </option>
                               ))}
-                            </select>
-
-                            <span className="text-[#64748b]">·</span>
-                            <span className="text-[#334155]">Ngày</span>
-                            <input
-                              type="number"
-                              min={1}
-                              max={6}
-                              value={line.timesPerDay}
-                              onChange={(e) =>
-                                handleUpdateLineSchedule(line.lineId, {
-                                  timesPerDay: Math.max(
-                                    1,
-                                    Number(e.target.value) || 1
-                                  ),
-                                })
-                              }
-                              aria-label="Số lần uống mỗi ngày"
-                              className="input-standard !h-7 w-11 !px-1 text-center font-bold bg-white tabular-nums"
-                            />
-                            <span className="text-[#334155]">lần ×</span>
-                            <input
-                              type="number"
-                              min={1}
-                              max={20}
-                              value={line.dosePerTime}
-                              onChange={(e) =>
-                                handleUpdateLineSchedule(line.lineId, {
-                                  dosePerTime: Math.max(
-                                    1,
-                                    Number(e.target.value) || 1
-                                  ),
-                                })
-                              }
-                              aria-label="Liều mỗi lần"
-                              className="input-standard !h-7 w-11 !px-1 text-center font-bold bg-white tabular-nums"
-                            />
-                            {isContainerUnit(medicine.unit) ? (
-                              <select
-                                value={line.doseUnit}
-                                onChange={(e) =>
-                                  handleUpdateLineSchedule(line.lineId, {
-                                    doseUnit: e.target.value,
-                                  })
-                                }
-                                aria-label="Đơn vị liều dùng"
-                                className="input-standard !h-7 !px-1.5 text-[12px] font-semibold bg-white"
-                              >
-                                {DOSE_UNIT_OPTIONS.map((u) => (
-                                  <option key={u} value={u}>
-                                    {u}
-                                  </option>
-                                ))}
-                              </select>
-                            ) : (
-                              <span className="text-[#334155] font-medium">
-                                {line.doseUnit}
-                              </span>
-                            )}
-
-                            <span className="text-[#64748b]">·</span>
-                            <span className="text-[#334155]">Trong</span>
-                            <select
-                              value={line.days}
-                              onChange={(e) =>
-                                handleUpdateLineSchedule(line.lineId, {
-                                  days: Number(e.target.value) || 1,
-                                })
-                              }
-                              aria-label="Số ngày dùng"
-                              className="input-standard !h-7 !px-2 text-[12px] font-bold bg-white tabular-nums"
-                            >
-                              {[1, 2, 3, 5, 7, 10, 14, 21, 30].map((d) => (
-                                <option key={d} value={d}>
-                                  {d} ngày
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-
-                          <select
-                            value={line.timing}
-                            onChange={(e) =>
-                              handleUpdateLineSchedule(line.lineId, {
-                                timing: e.target.value,
-                              })
-                            }
-                            aria-label="Thời điểm uống"
-                            className="input-standard !h-7 !px-2 text-[12px] font-medium bg-white"
-                          >
-                            {TIMING_OPTIONS.map((opt) => (
-                              <option key={opt} value={opt}>
-                                {opt}
+                              <option value="RETAIL">
+                                Không chia liều
                               </option>
-                            ))}
-                          </select>
-                        </div>
-                      )}
+                            </select>
+
+                            <input
+                              type="text"
+                              value={line.retailNote}
+                              onChange={(e) =>
+                                handleUpdateLineSchedule(line.lineId, {
+                                  retailNote: e.target.value,
+                                })
+                              }
+                              placeholder="Hướng dẫn (vd: Nhỏ khi mỏi mắt, bôi ngoài da...)"
+                              aria-label="Hướng dẫn dùng khi cần"
+                              className="input-standard !h-7 !px-2.5 text-[12px] bg-white flex-1 min-w-[200px]"
+                            />
+                          </div>
+                        )}
+                      </div>
                     </div>
                   );
                 })}
